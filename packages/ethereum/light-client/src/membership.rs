@@ -1,8 +1,8 @@
 //! This module provides [`verify_membership`] function to verify the membership of a key in the
 //! storage trie.
 
+use crate::mpt::{verify_storage_exclusion_proof, verify_storage_inclusion_proof};
 use alloy_primitives::{keccak256, Keccak256, U256};
-use ethereum_trie_db::trie_db::{verify_storage_exclusion_proof, verify_storage_inclusion_proof};
 use ethereum_types::execution::storage_proof::StorageProof;
 
 use crate::{client_state::ClientState, consensus_state::ConsensusState, error::EthereumIBCError};
