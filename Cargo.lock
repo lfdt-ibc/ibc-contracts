@@ -2712,19 +2712,26 @@ version = "0.1.0"
 dependencies = [
  "alloy-primitives 1.2.1",
  "alloy-rlp",
- "ethereum-trie-db 0.1.0",
  "ethereum-types 0.1.0",
+ "hash-db",
+ "hash256-std-hasher",
  "hex",
  "ibc-eureka-solidity-types 0.1.0",
  "ibc-proto 0.51.1 (git+https://github.com/srdtrk/ibc-proto-rs?rev=7074fb20c3a654e945e5ca46627c5a971d785e04)",
+ "memory-db",
  "milagro_bls",
+ "primitive-types 0.13.1",
  "prost",
+ "rlp 0.6.1",
+ "rlp-derive",
  "schemars 0.8.22",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sha3",
  "thiserror 2.0.12",
  "tree_hash 0.1.0",
+ "trie-db 0.30.0",
 ]
 
 [[package]]
@@ -2765,23 +2772,6 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.12",
  "tree_hash 0.1.0 (git+https://github.com/cosmos/solidity-ibc-eureka?rev=d9f58589bee5881561cd8c769750a35448e5ebc8)",
-]
-
-[[package]]
-name = "ethereum-trie-db"
-version = "0.1.0"
-dependencies = [
- "alloy-primitives 1.2.1",
- "hash-db",
- "hash256-std-hasher",
- "hex",
- "memory-db",
- "primitive-types 0.13.1",
- "rlp 0.6.1",
- "rlp-derive",
- "sha3",
- "thiserror 2.0.12",
- "trie-db 0.30.0",
 ]
 
 [[package]]

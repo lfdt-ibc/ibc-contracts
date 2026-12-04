@@ -2,7 +2,7 @@
 
 use alloy_primitives::B256;
 
-use ethereum_trie_db::trie_db::verify_account_storage_root;
+use crate::mpt::verify_account_storage_root;
 use ethereum_types::consensus::{
     bls::{BlsPublicKey, BlsSignature},
     domain::{compute_domain, DomainType},
