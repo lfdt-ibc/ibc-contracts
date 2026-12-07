@@ -71,11 +71,11 @@ library TrieProof {
         INVALID_LARGE_NODE, // The validation of a large node failed
         INVALID_SHORT_NODE, // The validation of a short node failed
         EMPTY_PATH, // The path in a leaf or extension node is empty
-        INVALID_PATH_REMAINDER, // The path remainder in a leaf or extension node is invalid
+        INVALID_PATH_REMAINDER, // Unused, kept for the original's numbering: a diverging path proves exclusion
         EMPTY_EXTENSION_PATH_REMAINDER, // The path remainder in an extension node is empty
         INVALID_EXTRA_PROOF_ELEMENT, // A leaf value should be the last proof element
         EMPTY_VALUE, // The leaf value is empty
-        MISMATCH_LEAF_PATH_KEY_REMAINDER, // The path remainder in a leaf node doesn't match the key remainder
+        MISMATCH_LEAF_PATH_KEY_REMAINDER, // Unused, kept for the original's numbering: a diverging leaf proves exclusion
         UNKNOWN_NODE_PREFIX, // The node prefix is unknown
         UNPARSEABLE_NODE, // The node cannot be parsed from RLP encoding
         INVALID_PROOF, // General failure during proof traversal
@@ -234,8 +234,8 @@ library TrieProof {
                             break;
                         }
                         decoded = childNode.readList();
-                    } else if (prefix <= uint8(Prefix.LEAF_ODD)) {
-                        // Eq to: prefix == LEAF_EVEN || prefix == LEAF_ODD
+                    } else {
+                        // Eq to: prefix == LEAF_EVEN || prefix == LEAF_ODD, since larger prefixes are rejected above
                         //
                         // Leaf node (terminal) - return its value if key matches completely
                         // we already know that pathRemainder is a prefix of keyRemainder, so checking the length sufficient
@@ -246,8 +246,6 @@ library TrieProof {
                             pathRemainderLength == keyRemainder.length()
                                 ? _validateLastItem(decoded[1], proof_.length, i)
                                 : _validateExclusionProof(proof_.length, i);
-                    } else {
-                        return (_emptyBytesMemory(), ProofError.UNKNOWN_NODE_PREFIX);
                     }
                 } else {
                     return (_emptyBytesMemory(), ProofError.UNPARSEABLE_NODE);
