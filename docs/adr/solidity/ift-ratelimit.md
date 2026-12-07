@@ -71,6 +71,12 @@ Rewinding guards against round trips that would otherwise consume allowance in b
 
 However, rewinding usage creates a security risk. An attacker who can cause fraudulent mints could mint until they hit the rate limit, then send them to another chain, and recover allowance to continue minting. The local burn can result in a mint elsewhere, so the attacker has moved the tokens while regaining permission to mint locally.
 
+The cost of this decision is that any holder can keep both directions exhausted by cycling a float. Each cycle consumes the float from both buckets, so a float larger than `C * cycle time / W` uses allowance faster than it refills. For a one-day window and a five-minute cycle, that is about 0.35% of the capacity. The cycle does not need delivered round trips. A transfer with a timeout one second ahead is refunded after the timeout, and so is a transfer to a receiver that the counterparty rejects, such as the zero address, which `EVMIFTSendCallConstructor` accepts. Both refunds consume inbound allowance. The holder gets the float back each time, and relayers pay the gas.
+
+While the cycle runs, a send or an inbound mint of another user succeeds only if it fits in the allowance refilled since the holder last used it, which is at most that same 0.35% in the example. Larger sends revert, and larger inbound mints end in an error acknowledgement.
+
+The authority can stop the cycle by pausing the token, removing the bridge, or rejecting the holder in a `_beforeIFTTransfer` hook. Relayers can also decline to relay the holder's packets, since they pay for two relays per cycle. Operators should monitor the allowance that `getIFTRateLimitAvailable` returns for both directions, so that a sustained exhaustion is detected early.
+
 ### Refund Handling
 
 **Decision: refunds consume inbound allowance like any other mint.** A timeout or error acknowledgement mints the sender's tokens back locally. The contract only refunds amounts it recorded as pending when they were burned, so a refund can never mint more than previously left this chain, and that amount was already charged to the outbound limit. At first glance this makes exempting refunds from the inbound limit look safe, and it would spare users from having a full inbound bucket delay their refund.
