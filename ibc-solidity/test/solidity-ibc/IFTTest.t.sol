@@ -94,6 +94,9 @@ contract IFTTest is Test {
 
     /// @dev Consumes `amount` of inbound allowance by minting through a mocked ICS27 account of the first bridge
     function consumeInbound(uint256 amount) public {
+        if (amount == 0) {
+            return;
+        }
         address minter = makeAddr("inboundMinter");
         vm.mockCall(
             address(mockICS27),
@@ -1015,7 +1018,7 @@ contract IFTTest is Test {
             clientId: th.FIRST_CLIENT_ID(), sender: COUNTERPARTY_IFT_ADDRESS, salt: ""
         });
 
-        IFTMintTestCase[] memory testCases = new IFTMintTestCase[](7);
+        IFTMintTestCase[] memory testCases = new IFTMintTestCase[](8);
 
         testCases[0] = IFTMintTestCase({
             name: "success: ownable mint by authorized caller",
@@ -1085,6 +1088,15 @@ contract IFTTest is Test {
             receiver: receiver,
             amount: uint256(RATE_LIMIT_CAPACITY) + 1,
             expectedRevert: abi.encodeWithSelector(RateLimiter.RateLimitExceeded.selector)
+        });
+        testCases[7] = IFTMintTestCase({
+            name: "revert: zero amount",
+            ownable: true,
+            caller: authorizedCaller,
+            accountId: accountId,
+            receiver: receiver,
+            amount: 0,
+            expectedRevert: abi.encodeWithSelector(IIFTErrors.IFTZeroAmount.selector)
         });
 
         return testCases;
@@ -1311,8 +1323,8 @@ contract IFTTest is Test {
     }
 
     function testFuzz_rateLimit_inboundBurst(uint208 capacity, uint256 amount) public {
-        capacity = uint208(bound(capacity, 1, type(uint208).max));
-        amount = bound(amount, 1, capacity);
+        capacity = uint208(bound(capacity, 2, type(uint208).max));
+        amount = bound(amount, 1, capacity - 1);
         setUpOwnable();
 
         vm.startPrank(admin);
@@ -1385,8 +1397,10 @@ contract IFTTest is Test {
         ift.iftMint(receiver, refilled + 1);
 
         // Consume exactly what refilled
-        vm.prank(minter);
-        ift.iftMint(receiver, refilled);
+        if (refilled != 0) {
+            vm.prank(minter);
+            ift.iftMint(receiver, refilled);
+        }
         assertEq(_inboundAvailable(), 0);
 
         // A full window refills the bucket completely, never beyond the capacity
