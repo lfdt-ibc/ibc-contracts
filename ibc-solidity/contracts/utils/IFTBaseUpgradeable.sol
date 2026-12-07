@@ -8,6 +8,7 @@ import { IICS27GMPMsgs } from "../msgs/IICS27GMPMsgs.sol";
 import { IIFT } from "../interfaces/IIFT.sol";
 import { IIFTRateLimit } from "../interfaces/IIFTRateLimit.sol";
 import { IICS27GMP } from "../interfaces/IICS27GMP.sol";
+import { IICS02Client } from "../interfaces/IICS02Client.sol";
 import { IIFTSendCallConstructor } from "../interfaces/IIFTSendCallConstructor.sol";
 import { IIBCSenderCallbacks } from "../interfaces/IIBCSenderCallbacks.sol";
 import { IIFTErrors } from "../errors/IIFTErrors.sol";
@@ -96,6 +97,10 @@ abstract contract IFTBaseUpgradeable is
         );
 
         IFTBaseStorage storage $ = _getIFTBaseStorage();
+        // Reverts if the client does not exist, so that the client ID cannot be claimed by another light client later
+        // slither-disable-next-line unused-return
+        IICS02Client($._ics27Gmp.ics26()).getClient(clientId);
+
         $._iftBridges[clientId] = IIFTMsgs.IFTBridge({
             clientId: clientId,
             counterpartyIFTAddress: counterpartyIFTAddress,
