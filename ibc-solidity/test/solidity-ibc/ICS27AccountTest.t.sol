@@ -84,6 +84,21 @@ contract ICS27AccountTest is Test {
             address(ics27Account), abi.encodeCall(ICS27Account.executeBatch, (calls))
         );
 
+        // A call several frames below the target runs out of gas, directly and through the account calling itself
+        for (uint256 depth = 1; depth < 8; ++depth) {
+            bytes memory deepData = abi.encodeCall(TestCallContract.deepBurnGas, (depth));
+            vm.expectRevert(bytes(""));
+            vm.prank(ics27);
+            ics27Account.functionCall{ gas: 1_000_000 }(target, deepData);
+
+            calls[0] = IICS27AccountMsgs.Call({ target: target, data: deepData, value: 0 });
+            vm.expectRevert(bytes(""));
+            vm.prank(ics27);
+            ics27Account.functionCall{ gas: 1_000_000 }(
+                address(ics27Account), abi.encodeCall(ICS27Account.executeBatch, (calls))
+            );
+        }
+
         // Recipient of a transfer runs out of gas, through the account calling itself
         address payable burnGasRecipient = payable(address(new TestBurnGasRecipient()));
         vm.expectRevert(bytes(""));
@@ -309,6 +324,15 @@ contract TestCallContract {
     /// @dev Runs a call out of gas, whose empty revert data is bubbled up
     function nestedBurnGas() external view {
         this.burnGas();
+    }
+
+    /// @dev Runs a call `depth` frames below this one out of gas, whose empty revert data is bubbled up
+    function deepBurnGas(uint256 depth) external view {
+        if (depth == 1) {
+            this.burnGas();
+        } else {
+            this.deepBurnGas(depth - 1);
+        }
     }
 }
 
