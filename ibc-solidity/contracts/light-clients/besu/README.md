@@ -29,7 +29,30 @@ Relayers therefore need to keep the preimages of the heights they intend to refe
 - The trust level comparison is **inclusive**: exactly `n * trustLevel` trusted signers is enough. ICS07 Tendermint's `TrustThreshold` has the same name and shape but requires voting power strictly greater than the fraction, matching Tendermint's strict `> 2/3` commit rule.
 - The trust level requirement is capped at `floor(2n / 3)` trusted signers so that a single validator vote cannot stall updates. After one validator is voted out of 4, Besu's quorum on the new set of 3 is 2 seals; after one is voted into 5, 1 of the 4 quorum seals can come from the new validator. An uncapped `2/3` would require 3 and 4 trusted signers respectively. With the cap, a `2/3` trust level can require fewer trusted signers than Besu's commit-seal quorum, for example 2 of 4 or 5 of 8.
 - Two or more validator changes between the trusted height and the new header can still leave too few trusted seals: a swap in a set of 6 leaves 3 trusted seals in a quorum of 4, below the 4 required. Relayers then need to update through an intermediate header, crossing one change at a time.
-- Regardless of `trustLevel` and the cap, more than a third of the trusted validator set must sign (`floor(n / 3) + 1`), so at least one honest trusted validator signed as long as at most a third is faulty. This floor takes precedence over the cap for small trusted sets: for example, a trusted set of 1 or 3 requires 1 or 2 trusted signers.
+- Regardless of `trustLevel` and the cap, more than a third of the trusted validator set must sign (`floor(n / 3) + 1`), so at least one honest trusted validator signed as long as at most a third of that set is faulty. This floor takes precedence over the cap for small trusted sets: for example, a trusted set of 1 or 3 requires 1 or 2 trusted signers. The assumption covers every stored validator set, not only the current one; see "Trust assumptions" below.
+
+## Trust assumptions
+
+The client is safe as long as at most a third of **every validator set it has stored** is faulty, for that set's whole trusting period. This is stronger than assuming that the chain's current validator set is honest.
+
+A stored consensus state remains a valid trusted state until `timestamp + trustingPeriod`, which can be up to 30 days, even after the chain's validator set has changed. The trusted overlap is counted against the validator set of that stored state, and the quorum against the validator list of the submitted header. The keys of an earlier validator set can therefore still update the client:
+
+- With a stored set of 4 validators, the overlap formula requires 2 signers. If the chain's set grows to 7, the chain tolerates 2 faulty validators. 2 of the original 4 are within that bound, yet they can seal a header that lists only themselves as validators, with a state root of their choice.
+- Submitted against the 4-validator state, at a height that has no stored state and is at least 2 above it, the client stores the header. Proofs for commitments that the chain never wrote then pass against that state root.
+- Validators that have been voted out are in the same position for as long as a state that lists them is within its trusting period.
+
+Such a state cannot always be frozen permissionlessly:
+
+- The canonical header at the forged height proves a double sign, but the client verifies every header against an unexpired trusted state below it. If the signers anchor the forged header on a state that is about to expire, with no state stored in between, the canonical header can no longer be verified once that state expires.
+- `ConflictingConsensusStates` evidence compares only the timestamps and validator sets of two stored states, so it does not catch a forged state root.
+- The forged state then verifies proofs until its own trusting period ends. Only pausing or migrating the client stops it.
+
+Operating rules that follow:
+
+- Keep `trustingPeriod` as short as relaying allows. It bounds how long the keys of an earlier validator set can update the client.
+- After a large change of the validator set, migrate to a new client created from a recent state with `migrateClient`, instead of waiting for the earlier states to expire.
+- Compare each stored consensus state with the canonical chain, and pause the client (`PAUSER_ROLE`) on a mismatch until it is migrated.
+- Rate limit the applications that rely on the client. For an IFT token, the rate limit bounds what a forged state can mint.
 
 ## Supported scope
 
