@@ -559,7 +559,8 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
 
     /// @notice Recovers commit seal signers for a digest, requiring them to be sorted.
     /// @dev Seals must be ordered by recovered signer in strictly ascending order, which also rejects duplicates.
-    /// Seals must use 27/28 recovery ids; relayers convert Besu's 0/1 ids before submitting.
+    /// Seals must use 27/28 recovery ids and a low `s`; relayers convert Besu's 0/1 ids and any high `s` before
+    /// submitting.
     /// @param digest The commit seal digest.
     /// @param seals The commit seals to recover.
     /// @return signers The recovered signer addresses, in strictly ascending order.

@@ -633,12 +633,13 @@ fn extract_validators_from_extra_data(extra_data: &[u8]) -> Result<Vec<Address>>
 }
 
 /// Splits `header` into its commit-seal signing RLP and its commit seals, ordered by recovered
-/// signer address and with 27/28 recovery ids.
+/// signer address, with a low `s` and 27/28 recovery ids.
 ///
 /// The light client hashes the signing RLP to get the commit-seal digest, so it must be exactly the
 /// header the validators signed: QBFT signs the header with an empty seal list, IBFT2 with the seal
 /// list dropped. The light client also requires commit seals in strictly ascending signer order
-/// with 27/28 recovery ids, but Besu orders them arbitrarily and uses 0/1 recovery ids.
+/// with a low `s` and 27/28 recovery ids, but Besu orders them arbitrarily, uses 0/1 recovery ids
+/// and accepts a high `s`.
 fn split_commit_seals(
     header: &Header,
     consensus_type: BesuConsensusType,
@@ -682,7 +683,7 @@ fn split_commit_seals(
                 .recover_address_from_prehash(&digest)
                 .context("failed to recover commit seal signer")?;
             // `as_bytes` encodes the recovery id as 27/28, whichever form Besu used.
-            Ok((signer, Bytes::from(signature.as_bytes())))
+            Ok((signer, Bytes::from(signature.normalized_s().as_bytes())))
         })
         .collect::<Result<Vec<_>>>()?;
     signed_seals.sort_by_key(|(signer, _)| *signer);
@@ -1108,6 +1109,29 @@ mod tests {
             expected.sort();
             assert_eq!(recovered, expected);
         }
+    }
+
+    #[test]
+    fn split_commit_seals_normalizes_high_s() {
+        // The order of the secp256k1 curve.
+        let n = U256::from_str_radix(
+            "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141",
+            16,
+        )
+        .unwrap();
+        let signer = PrivateKeySigner::random();
+        let (mut header, digest) = sealed_header(BesuConsensusType::Qbft, &[&signer]);
+
+        // Besu accepts the high-`s` form of a seal, which recovers the same signer.
+        let low = signer.sign_hash_sync(&digest).unwrap();
+        let high = Signature::new(low.r(), n - low.s(), !low.v());
+        assert!(high.normalize_s().is_some());
+        let mut seal = high.as_bytes();
+        seal[64] -= 27;
+        header.extra_data = besu_extra_data(&[signer.address()], Some(&[seal.to_vec()]));
+
+        let (_, seals) = split_commit_seals(&header, BesuConsensusType::Qbft).unwrap();
+        assert_eq!(seals, vec![Bytes::from(low.as_bytes())]);
     }
 
     #[test]
