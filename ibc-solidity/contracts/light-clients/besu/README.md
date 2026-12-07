@@ -2,7 +2,7 @@
 
 This module contains `BesuLightClient.sol`, a Solidity light client for Besu BFT chains originally forked from [yui-ibc-solidity](https://github.com/hyperledger-labs/yui-ibc-solidity). One contract serves both Besu **IBFT 2.0** and **QBFT** counterparties.
 
-The two protocols differ only in the header their validators sign for a commit seal. The relayer submits each header already in its protocol's commit-seal signing form, with the commit seals separately, so the client hashes the submitted header the same way for both and does not track which protocol the counterparty runs. See "Commit-seal signing form" below.
+For this client, the two protocols differ only in the header their validators sign for a commit seal. The relayer submits each header already in its protocol's commit-seal signing form, with the commit seals separately, so the client hashes the submitted header the same way for both and does not track which protocol the counterparty runs. See "Commit-seal signing form" below.
 
 ## Storage model
 
@@ -26,6 +26,7 @@ Relayers therefore need to keep the preimages of the heights they intend to refe
 - Trusted overlap requires at least **`max(min(ceil(n * trustLevel), floor(2n / 3)), floor(n / 3) + 1)`** of the trusted validator set to have signed the new header. `trustLevel` is a `TrustThreshold` fraction set at construction and must be within `[1/3, 2/3]`; the proof-api defaults it to `2/3`. Commit-seal quorum on the new header's validator set is always **`ceil(2n / 3)`**.
 - In header-validator mode, a validator vote adds or removes at most one validator per block, so the validator sets of any two consensus states at heights `h1 < h2` can differ by at most `h2 - h1` validators (counting validators in one set but not the other). A larger difference proves the consensus states are not from one valid chain; see "Misbehaviour" below. This relies on the chain staying in header-validator mode; validator-contract mode and mode transitions are out of scope.
 - Sub-second block periods are not supported: header timestamps are in whole seconds, so the timestamps of any two consensus states at heights `h1 < h2` must differ by at least `h2 - h1` seconds. A smaller positive difference is a sub-second block time and freezes the client with `SubSecondBlockTime`, separately from time non-monotonicity; see "Misbehaviour" below.
+- The header nonce must be zero for both protocols, or `Header.decodeRlp` reverts with `InvalidNonce`. Besu validates the nonce only for IBFT 2.0, so a QBFT header can carry a non-zero nonce. The client rejects such a header, and the relayer must skip that height.
 - The trust level comparison is **inclusive**: exactly `n * trustLevel` trusted signers is enough. ICS07 Tendermint's `TrustThreshold` has the same name and shape but requires voting power strictly greater than the fraction, matching Tendermint's strict `> 2/3` commit rule.
 - The trust level requirement is capped at `floor(2n / 3)` trusted signers so that a single validator vote cannot stall updates. After one validator is voted out of 4, Besu's quorum on the new set of 3 is 2 seals; after one is voted into 5, 1 of the 4 quorum seals can come from the new validator. An uncapped `2/3` would require 3 and 4 trusted signers respectively. With the cap, a `2/3` trust level can require fewer trusted signers than Besu's commit-seal quorum, for example 2 of 4 or 5 of 8.
 - Two or more validator changes between the trusted height and the new header can still leave too few trusted seals: a swap in a set of 6 leaves 3 trusted seals in a quorum of 4, below the 4 required. Relayers then need to update through an intermediate header, crossing one change at a time.
@@ -36,6 +37,7 @@ Relayers therefore need to keep the preimages of the heights they intend to refe
 - Besu **IBFT 2.0**
 - Besu **QBFT**
 - **Header-validator mode only**
+- Commit seals on the **secp256k1** curve
 - Weak-subjectivity / **trusting-period** verification
 - Ethereum **account proofs** and **storage proofs**
 - Eureka commitment verification against the counterparty `ICS26Router` proxy account
@@ -48,6 +50,8 @@ The Besu light client is deployed on the **destination** EVM chain, next to that
 - This is not a new requirement relative to the rest of the stack: `ICS26Router`, `ICS20Transfer`, and `ICS27GMP` already use OpenZeppelin's `ReentrancyGuardTransient`, and `SP1ICS07Tendermint` caches proofs in transient storage, so a chain that can run the router can run this client.
 - All contracts in `ibc-solidity/` are compiled with `evm_version = "cancun"` (`ibc-solidity/foundry.toml`), so the compiled artifacts may also rely on other Shanghai and Cancun opcodes such as `PUSH0` and `MCOPY`. Do not lower `evm_version` to target an older chain; the transient cache has no fallback.
 
+The destination chain's clock must also keep up with real time. `maxClockDrift` is capped at 12 seconds, one Ethereum slot, and `updateClient` reverts with `HeaderFromFuture` while a header's timestamp is more than `maxClockDrift` ahead of the destination `block.timestamp`. If that timestamp lags real time by more than 12 seconds, the client rejects the newest headers until the clock catches up.
+
 Before deploying to a new destination network, confirm that it reports Cancun as active. A quick check is to `eth_call` a probe that executes `TSTORE`; a pre-Cancun chain returns an invalid-opcode failure. The end-to-end suites exercise this on a Cancun target: Foundry tests run under the `cancun` EVM, and the Besu QBFT e2e genesis enables it with `"cancunTime": 0` (`e2e/interchaintestv8/chainconfig/testdata/besu/genesis.json`).
 
 The **source** Besu chain, whose headers and proofs are being verified, has no hard-fork requirement beyond what `eth_getProof` needs; only the chain hosting the light client contract must support Cancun.
@@ -56,6 +60,7 @@ The **source** Besu chain, whose headers and proofs are being verified, has no h
 
 - QBFT validator-contract mode
 - Mode transitions
+- The secp256r1 curve, which Besu also supports. The client recovers commit-seal signers on secp256k1, so every client update reverts on such a network.
 
 ## Constructor
 

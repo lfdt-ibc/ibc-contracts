@@ -152,7 +152,7 @@ This is a liveness issue, not a safety issue. A light client pause stops exactly
 |   AccessManager admin   | Everything, slowly: upgrades, `migrateClient`, closing targets, granting roles | Move funds without a timelock: upgrades and `migrateClient` (which can install a client that accepts forged proofs) both go through it |
 |      Router pauser      |                        New app and client registrations                        |                                               Halt existing apps or clients, or unpause                                                |
 |   ICS20 or GMP pauser   |            That application. A GMP pause halts every IFT using it.             |                                                         Move funds, or unpause                                                         |
-|   Light client pauser   |              A single connection, for every application using it               |                                                Unpause, or undo stored consensus states                                                |
+|   Light client pauser   |        Any connection of the deployment, for every application using it        |                                                Unpause, or undo stored consensus states                                                |
 | IFT authority or pauser |                           That token's bridge flows                            |                                              Halt local token transfers through the pause                                              |
 
 ### Operational Notes
