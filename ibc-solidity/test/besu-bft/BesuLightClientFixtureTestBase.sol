@@ -171,6 +171,10 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         vm.warp(deployment.timestamp);
         if (deployment.expectedRevert.length != 0) {
             vm.expectRevert(deployment.expectedRevert);
+        } else {
+            uint64 height = deployment.clientState.latestHeight.revisionHeight;
+            vm.expectEmit();
+            emit IBesuLightClient.ConsensusStateStored(height, _consensusStateHash(deployment.consensusState), height);
         }
         client = _deployClient(deployment.clientState, deployment.consensusState);
 
@@ -289,6 +293,12 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         }
 
         if (update.expectedRevert.length == 0) {
+            vm.expectEmit(address(client));
+            emit IBesuLightClient.ConsensusStateStored(
+                update.expectedState.height,
+                _consensusStateHash(_expectedConsensusState(update.expectedState)),
+                update.expectedState.height
+            );
             ILightClientMsgs.UpdateResult result = client.updateClient(update.update);
 
             assertEq(uint8(result), uint8(ILightClientMsgs.UpdateResult.Update));
