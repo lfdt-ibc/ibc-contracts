@@ -51,6 +51,7 @@ interface IIFT {
 
     /// @notice Registers a new IBC bridge to a counterparty IFT contract
     /// @dev Only callable by the authority. Both sides must register before transfers can succeed.
+    /// @dev Reverts if `clientId` already has a bridge. To change a bridge, remove it first.
     /// @param clientId The IBC client identifier on the local chain
     /// @param counterpartyIFTAddress The address of the IFT contract on the counterparty chain
     /// @param iftSendCallConstructor The address of the call constructor for the counterparty chain

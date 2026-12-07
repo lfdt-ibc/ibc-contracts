@@ -96,6 +96,7 @@ abstract contract IFTBaseUpgradeable is
         );
 
         IFTBaseStorage storage $ = _getIFTBaseStorage();
+        require(bytes($._iftBridges[clientId].clientId).length == 0, IFTBridgeAlreadyRegistered(clientId));
         $._iftBridges[clientId] = IIFTMsgs.IFTBridge({
             clientId: clientId,
             counterpartyIFTAddress: counterpartyIFTAddress,

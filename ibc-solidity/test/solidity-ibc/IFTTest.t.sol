@@ -479,6 +479,24 @@ contract IFTTest is Test {
         assertEq(address(bridge.iftSendCallConstructor), address(evmCallConstructor));
     }
 
+    function test_registerIFTBridge_alreadyRegistered() public {
+        setUpOwnable();
+        string memory clientId = th.FIRST_CLIENT_ID();
+
+        vm.startPrank(admin);
+        ift.registerIFTBridge(clientId, COUNTERPARTY_IFT_ADDRESS, address(evmCallConstructor));
+
+        vm.expectRevert(abi.encodeWithSelector(IIFTErrors.IFTBridgeAlreadyRegistered.selector, clientId));
+        ift.registerIFTBridge(clientId, "0x456", address(evmCallConstructor));
+        assertEq(ift.getIFTBridge(clientId).counterpartyIFTAddress, COUNTERPARTY_IFT_ADDRESS);
+
+        // The bridge can be changed by removing it first
+        ift.removeIFTBridge(clientId);
+        ift.registerIFTBridge(clientId, "0x456", address(evmCallConstructor));
+        vm.stopPrank();
+        assertEq(ift.getIFTBridge(clientId).counterpartyIFTAddress, "0x456");
+    }
+
     function fixtureRemoveBridgeTC() public returns (RemoveIFTBridgeTestCase[] memory) {
         address unauthorized = makeAddr("unauthorized");
 
