@@ -97,9 +97,9 @@ abstract contract IFTBaseUpgradeable is
         );
 
         IFTBaseStorage storage $ = _getIFTBaseStorage();
-        // Reverts if the client does not exist, so that the client ID cannot be claimed by another light client later
-        // slither-disable-next-line unused-return
-        IICS02Client($._ics27Gmp.ics26()).getClient(clientId);
+        // The client must exist, so that the client ID cannot be claimed by another light client later
+        address client = address(IICS02Client($._ics27Gmp.ics26()).getClient(clientId));
+        require(client != address(0), IFTClientNotFound(clientId));
 
         $._iftBridges[clientId] = IIFTMsgs.IFTBridge({
             clientId: clientId,

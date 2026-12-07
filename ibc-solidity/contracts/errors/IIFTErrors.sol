@@ -17,6 +17,10 @@ interface IIFTErrors {
     /// @param clientId The client identifier
     error IFTBridgeNotFound(string clientId);
 
+    /// @notice No client registered on the ICS26 router for the given client ID
+    /// @param clientId The client identifier
+    error IFTClientNotFound(string clientId);
+
     /// @notice Mint caller is not authorized (not from registered counterparty bridge)
     /// @param expected The expected counterparty address
     /// @param actual The actual sender address from account identifier

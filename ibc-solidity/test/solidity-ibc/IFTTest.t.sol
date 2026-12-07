@@ -55,6 +55,8 @@ contract IFTTest is Test {
     string public constant TOKEN_SYMBOL = "TIFT";
 
     string public constant COUNTERPARTY_IFT_ADDRESS = "0x123";
+    // The mocked ICS26 router returns the zero address for this client ID
+    string public constant ZERO_CLIENT_ID = "zero-client";
 
     // Generous defaults so that the existing flows are not rate limited
     uint208 public constant RATE_LIMIT_CAPACITY = type(uint128).max;
@@ -92,7 +94,7 @@ contract IFTTest is Test {
         ift = IIFT(address(proxy));
     }
 
-    /// @dev Mocks the ICS26 router so that every client exists, except for the invalid ID
+    /// @dev Mocks the ICS26 router so that every client exists, except for the invalid ID and the zero client ID
     function mockClients() public {
         vm.mockCall(mockICS27, abi.encodeCall(IICS27GMP.ics26, ()), abi.encode(mockICS26));
         vm.mockCall(mockICS26, IICS02Client.getClient.selector, abi.encode(makeAddr("mockLightClient")));
@@ -101,6 +103,7 @@ contract IFTTest is Test {
             abi.encodeCall(IICS02Client.getClient, (th.INVALID_ID())),
             abi.encodeWithSelector(IICS02ClientErrors.IBCClientNotFound.selector, th.INVALID_ID())
         );
+        vm.mockCall(mockICS26, abi.encodeCall(IICS02Client.getClient, (ZERO_CLIENT_ID)), abi.encode(address(0)));
     }
 
     function setRateLimits(uint208 capacity, uint48 window) public {
@@ -385,7 +388,7 @@ contract IFTTest is Test {
     function fixtureregisterBridgeTC() public returns (RegisterIFTBridgeTestCase[] memory) {
         address unauthorized = makeAddr("unauthorized");
 
-        RegisterIFTBridgeTestCase[] memory testCases = new RegisterIFTBridgeTestCase[](9);
+        RegisterIFTBridgeTestCase[] memory testCases = new RegisterIFTBridgeTestCase[](10);
 
         testCases[0] = RegisterIFTBridgeTestCase({
             name: "success: ownable admin registers",
@@ -469,6 +472,15 @@ contract IFTTest is Test {
             counterpartyIFT: COUNTERPARTY_IFT_ADDRESS,
             iftSendCallConstructor: address(evmCallConstructor),
             expectedRevert: abi.encodeWithSelector(IICS02ClientErrors.IBCClientNotFound.selector, th.INVALID_ID())
+        });
+        testCases[9] = RegisterIFTBridgeTestCase({
+            name: "revert: router returns the zero address for the client",
+            caller: admin,
+            ownable: true,
+            clientId: ZERO_CLIENT_ID,
+            counterpartyIFT: COUNTERPARTY_IFT_ADDRESS,
+            iftSendCallConstructor: address(evmCallConstructor),
+            expectedRevert: abi.encodeWithSelector(IIFTErrors.IFTClientNotFound.selector, ZERO_CLIENT_ID)
         });
 
         return testCases;
