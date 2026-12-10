@@ -89,8 +89,6 @@ interface IIFT {
 
     /// @notice Mints tokens on the local chain in response to an IFT transfer from a counterparty chain
     /// @dev Only callable by an ICS27-GMP account controlled by a registered counterparty bridge
-    /// @dev The counterparty is identified by its client ID and address only. A counterparty address that sends for
-    /// several tokens, such as a Solana IFT program that hosts several mints, is trusted for all of them.
     /// @param receiver The address of the receiver on the local chain
     /// @param amount The amount of tokens to mint
     function iftMint(address receiver, uint256 amount) external;
