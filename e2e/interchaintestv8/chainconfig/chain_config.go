@@ -7,7 +7,7 @@ import (
 	"github.com/cosmos/interchaintest/v11/ibc"
 )
 
-const defaultIbcGoDockerTag = "v11.0.0"
+const defaultIbcGoDockerTag = "v11.3.0-rc.0"
 
 var DefaultChainSpecs = []*interchaintest.ChainSpec{
 	// -- IBC-Go --
@@ -27,7 +27,7 @@ func IbcGoChainSpec(name, chainId string) *interchaintest.ChainSpec {
 			ChainID: chainId,
 			Images: []ibc.DockerImage{
 				{
-					Repository: "ghcr.io/cosmos/ibc-go-wasm-simd", // FOR LOCAL IMAGE USE: Docker Image Name
+					Repository: "ghcr.io/lfdt-ibc/ibc-go-wasm-simd", // FOR LOCAL IMAGE USE: Docker Image Name
 					Version:    ibcGoDockerTag,                    // FOR LOCAL IMAGE USE: Docker Image Tag
 					UIDGID:     "1025:1025",
 				},
