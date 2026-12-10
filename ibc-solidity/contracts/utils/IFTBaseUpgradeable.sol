@@ -8,6 +8,7 @@ import { IICS27GMPMsgs } from "../msgs/IICS27GMPMsgs.sol";
 import { IIFT } from "../interfaces/IIFT.sol";
 import { IIFTRateLimit } from "../interfaces/IIFTRateLimit.sol";
 import { IICS27GMP } from "../interfaces/IICS27GMP.sol";
+import { IICS02Client } from "../interfaces/IICS02Client.sol";
 import { IIFTSendCallConstructor } from "../interfaces/IIFTSendCallConstructor.sol";
 import { IIBCSenderCallbacks } from "../interfaces/IIBCSenderCallbacks.sol";
 import { IIFTErrors } from "../errors/IIFTErrors.sol";
@@ -96,6 +97,10 @@ abstract contract IFTBaseUpgradeable is
         );
 
         IFTBaseStorage storage $ = _getIFTBaseStorage();
+        // The client must exist, so that the client ID cannot be claimed by another light client later
+        address client = address(IICS02Client($._ics27Gmp.ics26()).getClient(clientId));
+        require(client != address(0), IFTClientNotFound(clientId));
+
         $._iftBridges[clientId] = IIFTMsgs.IFTBridge({
             clientId: clientId,
             counterpartyIFTAddress: counterpartyIFTAddress,

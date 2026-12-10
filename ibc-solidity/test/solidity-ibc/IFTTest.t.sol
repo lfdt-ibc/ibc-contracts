@@ -18,6 +18,8 @@ import { Math } from "@openzeppelin-contracts/utils/math/Math.sol";
 import { IAccessManaged } from "@openzeppelin-contracts/access/manager/IAccessManaged.sol";
 import { IIFTErrors } from "../../contracts/errors/IIFTErrors.sol";
 import { IICS27GMP } from "../../contracts/interfaces/IICS27GMP.sol";
+import { IICS02Client } from "../../contracts/interfaces/IICS02Client.sol";
+import { IICS02ClientErrors } from "../../contracts/errors/IICS02ClientErrors.sol";
 import { IIBCSenderCallbacks } from "../../contracts/interfaces/IIBCSenderCallbacks.sol";
 import { IERC20 } from "@openzeppelin-contracts/token/ERC20/IERC20.sol";
 import { IERC165 } from "@openzeppelin-contracts/utils/introspection/IERC165.sol";
@@ -53,16 +55,20 @@ contract IFTTest is Test {
     string public constant TOKEN_SYMBOL = "TIFT";
 
     string public constant COUNTERPARTY_IFT_ADDRESS = "0x123";
+    // The mocked ICS26 router returns the zero address for this client ID
+    string public constant ZERO_CLIENT_ID = "zero-client";
 
     // Generous defaults so that the existing flows are not rate limited
     uint208 public constant RATE_LIMIT_CAPACITY = type(uint128).max;
     uint48 public constant RATE_LIMIT_WINDOW = 1 days;
 
     address public mockICS27 = makeAddr("mockICS27");
+    address public mockICS26 = makeAddr("mockICS26");
     // admin is the owner of the IFTOwnable and authority of the access manager
     address public admin = makeAddr("admin");
 
     function setUpOwnable() public {
+        mockClients();
         address impl = address(new IFTOwnable());
         ERC1967Proxy proxy =
             new ERC1967Proxy(impl, abi.encodeCall(IFTOwnable.initialize, (admin, TOKEN_NAME, TOKEN_SYMBOL, mockICS27)));
@@ -70,6 +76,7 @@ contract IFTTest is Test {
     }
 
     function setUpOwnable2Step() public {
+        mockClients();
         address impl = address(new IFTOwnable2Step());
         ERC1967Proxy proxy = new ERC1967Proxy(
             impl, abi.encodeCall(IFTOwnable2Step.initialize, (admin, TOKEN_NAME, TOKEN_SYMBOL, mockICS27))
@@ -78,12 +85,25 @@ contract IFTTest is Test {
     }
 
     function setUpAccessManaged() public {
+        mockClients();
         address impl = address(new IFTAccessManaged());
         AccessManager manager = new AccessManager(admin);
         ERC1967Proxy proxy = new ERC1967Proxy(
             impl, abi.encodeCall(IFTAccessManaged.initialize, (address(manager), TOKEN_NAME, TOKEN_SYMBOL, mockICS27))
         );
         ift = IIFT(address(proxy));
+    }
+
+    /// @dev Mocks the ICS26 router so that every client exists, except for the invalid ID and the zero client ID
+    function mockClients() public {
+        vm.mockCall(mockICS27, abi.encodeCall(IICS27GMP.ics26, ()), abi.encode(mockICS26));
+        vm.mockCall(mockICS26, IICS02Client.getClient.selector, abi.encode(makeAddr("mockLightClient")));
+        vm.mockCallRevert(
+            mockICS26,
+            abi.encodeCall(IICS02Client.getClient, (th.INVALID_ID())),
+            abi.encodeWithSelector(IICS02ClientErrors.IBCClientNotFound.selector, th.INVALID_ID())
+        );
+        vm.mockCall(mockICS26, abi.encodeCall(IICS02Client.getClient, (ZERO_CLIENT_ID)), abi.encode(address(0)));
     }
 
     function setRateLimits(uint208 capacity, uint48 window) public {
@@ -368,7 +388,7 @@ contract IFTTest is Test {
     function fixtureregisterBridgeTC() public returns (RegisterIFTBridgeTestCase[] memory) {
         address unauthorized = makeAddr("unauthorized");
 
-        RegisterIFTBridgeTestCase[] memory testCases = new RegisterIFTBridgeTestCase[](8);
+        RegisterIFTBridgeTestCase[] memory testCases = new RegisterIFTBridgeTestCase[](10);
 
         testCases[0] = RegisterIFTBridgeTestCase({
             name: "success: ownable admin registers",
@@ -443,6 +463,24 @@ contract IFTTest is Test {
             expectedRevert: abi.encodeWithSelector(
                 IIFTErrors.IFTInvalidConstructorInterface.selector, makeAddr("invalidConstructor")
             )
+        });
+        testCases[8] = RegisterIFTBridgeTestCase({
+            name: "revert: client does not exist",
+            caller: admin,
+            ownable: true,
+            clientId: th.INVALID_ID(),
+            counterpartyIFT: COUNTERPARTY_IFT_ADDRESS,
+            iftSendCallConstructor: address(evmCallConstructor),
+            expectedRevert: abi.encodeWithSelector(IICS02ClientErrors.IBCClientNotFound.selector, th.INVALID_ID())
+        });
+        testCases[9] = RegisterIFTBridgeTestCase({
+            name: "revert: router returns the zero address for the client",
+            caller: admin,
+            ownable: true,
+            clientId: ZERO_CLIENT_ID,
+            counterpartyIFT: COUNTERPARTY_IFT_ADDRESS,
+            iftSendCallConstructor: address(evmCallConstructor),
+            expectedRevert: abi.encodeWithSelector(IIFTErrors.IFTClientNotFound.selector, ZERO_CLIENT_ID)
         });
 
         return testCases;
@@ -1774,6 +1812,7 @@ contract IFTTest is Test {
 
     /// @dev Deploys an IFT whose bridge hooks emit their context, with the first bridge registered and rate limits set
     function setUpHooksMock() public returns (IFTHooksMock mock) {
+        mockClients();
         address impl = address(new IFTHooksMock());
         ERC1967Proxy proxy =
             new ERC1967Proxy(impl, abi.encodeCall(IFTOwnable.initialize, (admin, TOKEN_NAME, TOKEN_SYMBOL, mockICS27)));

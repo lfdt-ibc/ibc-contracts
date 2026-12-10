@@ -51,6 +51,8 @@ interface IIFT {
 
     /// @notice Registers a new IBC bridge to a counterparty IFT contract
     /// @dev Only callable by the authority. Both sides must register before transfers can succeed.
+    /// @dev The client must already exist on the ICS26 router, otherwise the call reverts. The authority is
+    /// responsible for checking that the client ID resolves to the intended light client.
     /// @param clientId The IBC client identifier on the local chain
     /// @param counterpartyIFTAddress The address of the IFT contract on the counterparty chain
     /// @param iftSendCallConstructor The address of the call constructor for the counterparty chain

@@ -1207,6 +1207,17 @@
   },
   {
     "type": "error",
+    "name": "IFTClientNotFound",
+    "inputs": [
+      {
+        "name": "clientId",
+        "type": "string",
+        "internalType": "string"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "IFTEmptyClientId",
     "inputs": []
   },
