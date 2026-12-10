@@ -2,7 +2,7 @@
 
 # Known Issues
 
-Limitations of the Solana IBC programs that are known and accepted. Each entry describes the behaviour, its impact and how to deploy safely with it.
+Known limitations of the Solana IBC programs. Each entry describes the behaviour, its impact and how to deploy safely with it.
 
 ## IFT
 
@@ -14,6 +14,6 @@ A counterparty IFT authenticates an incoming mint by the client ID and the ICS27
 
 **Impact.** A counterparty IFT that registers this program as its bridge trusts the program's admin for every mint that the program hosts, not only for its own. If the admin registers a bridge for another mint that points at the same counterparty token, holders of that other mint can burn it on Solana and mint the counterparty token. Only the counterparty's inbound rate limit, where one is set, bounds the amount.
 
-The trust is in the admin alone. Adding an existing mint to the program (`initialize_existing_token`) needs only the mint's current authority, but a mint cannot send until the admin registers a bridge for it (`register_ift_bridge`).
+**Mitigation.** Use each IFT program deployment with one mint only. This limitation will be addressed in a future version. A token that needs its own bridge gets its own IFT program.
 
-**Mitigation.** Register this program as a bridge on a counterparty chain only if its admin is trusted with the supply of the counterparty token. An issuer that does not want to share that trust with the other mints of a program should deploy its own IFT program.
+Keeping to one mint is up to the admin. Adding an existing mint to the program (`initialize_existing_token`) needs only the mint's current authority, but a mint cannot send until the admin registers a bridge for it (`register_ift_bridge`). The admin should therefore register bridges for a single mint.

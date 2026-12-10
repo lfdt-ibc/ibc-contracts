@@ -679,4 +679,4 @@ IDL files are written to `target/idl/` and contain the program's interface defin
 
 ## Known Issues
 
-Limitations of the programs that are known and accepted are listed in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+Known limitations of the programs are listed in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
