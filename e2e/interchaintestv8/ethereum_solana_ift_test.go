@@ -1114,20 +1114,17 @@ func (s *EthereumSolanaIFTTestSuite) Test_EthSolana_IFT_TwoTokens() {
 
 	appState := s.IFTAppState
 
-	// Deploy two constructors — same client, different mint-derived PDAs
-	var constructorAddrA, constructorAddrB string
-	s.Require().True(s.Run("Deploy constructors", func() {
-		s.Require().True(s.Run("Token A", func() {
-			constructorAddrA = s.deploySolanaIFTConstructorForMint(eth, EthClientIDOnSolana, mintA, ethIFTAddrA.Hex())
-		}))
-		s.Require().True(s.Run("Token B", func() {
-			constructorAddrB = s.deploySolanaIFTConstructorForMint(eth, EthClientIDOnSolana, mintB, ethIFTAddrB.Hex())
-		}))
-		s.Require().NotEqual(constructorAddrA, constructorAddrB, "Each token must have its own constructor")
+	// One constructor per token — same client, different mint-derived PDAs.
+	// Token A's constructor is already deployed by SetupSuite; only Token B needs one.
+	var constructorAddrB string
+	s.Require().True(s.Run("Deploy constructor for Token B", func() {
+		constructorAddrB = s.deploySolanaIFTConstructorForMint(eth, EthClientIDOnSolana, mintB, ethIFTAddrB.Hex())
+		s.Require().NotEqual(s.contractAddresses.SolanaIftConstructor, constructorAddrB, "Each token must have its own constructor")
 	}))
 
 	// Register IFT bridges — same client on both sides, one bridge per (mint, clientId)
-	// Token A's Solana bridge is already registered by SetupSuite; only Token B needs one.
+	// Token A's bridges are already registered by SetupSuite on both chains, and a bridge
+	// cannot be registered twice for one client; only Token B needs them.
 	s.Require().True(s.Run("Register IFT bridges", func() {
 		s.Require().True(s.Run("Solana bridge for Token B", func() {
 			appMintState, _ := solana.Ift.IftAppMintStatePDA(ift.ProgramID, mintB[:])
@@ -1150,18 +1147,6 @@ func (s *EthereumSolanaIFTTestSuite) Test_EthSolana_IFT_TwoTokens() {
 			s.Require().NoError(err)
 			_, err = s.Solana.Chain.SignAndBroadcastTxWithRetry(ctx, tx, rpc.CommitmentConfirmed, s.SolanaRelayer)
 			s.Require().NoError(err)
-		}))
-
-		s.Require().True(s.Run("Ethereum bridge for Token A", func() {
-			iftContract, err := evmift.NewContract(ethIFTAddrA, eth.RPCClient)
-			s.Require().NoError(err)
-			txOpts, err := eth.GetTransactOpts(s.ethDeployer)
-			s.Require().NoError(err)
-			tx, err := iftContract.RegisterIFTBridge(txOpts, SolanaClientIDOnEth, ift.ProgramID.String(), ethcommon.HexToAddress(constructorAddrA))
-			s.Require().NoError(err)
-			receipt, err := eth.GetTxReciept(ctx, tx.Hash())
-			s.Require().NoError(err)
-			s.Require().Equal(ethtypes.ReceiptStatusSuccessful, receipt.Status)
 		}))
 
 		s.Require().True(s.Run("Ethereum bridge for Token B", func() {
