@@ -676,3 +676,7 @@ just solana::build-solana-programs ics26-router
 ```
 
 IDL files are written to `target/idl/` and contain the program's interface definition for client libraries and tools.
+
+## Known Issues
+
+Known limitations of the programs are listed in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
