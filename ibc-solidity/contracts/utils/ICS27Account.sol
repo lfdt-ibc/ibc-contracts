@@ -38,6 +38,12 @@ contract ICS27Account is IICS27Errors, IICS27Account, ContextUpgradeable {
     /// of gas up to about 8 frames below the target
     uint256 private constant OUT_OF_GAS_DIVISOR = 8;
 
+    /// @notice Like `OUT_OF_GAS_DIVISOR`, for a call to this account, as `executeBatch` is called
+    /// @dev The proxy and implementation frames of that call each keep 1/64 of their gas, on top of the less than
+    /// 1/OUT_OF_GAS_DIVISOR that a call running out of gas inside it leaves. This adds up to less than 1/6, so a call
+    /// made through this account keeps the margin of a direct call. A call to this account inside another one does not
+    uint256 private constant SELF_CALL_OUT_OF_GAS_DIVISOR = 6;
+
     /// @dev This contract is meant to be deployed by a proxy, so the constructor is not used
     // natlint-disable-next-line MissingNotice
     constructor() {
@@ -62,7 +68,7 @@ contract ICS27Account is IICS27Errors, IICS27Account, ContextUpgradeable {
         _checkBalance(amount);
         uint256 gasBefore = gasleft();
         if (!LowLevelCall.callNoReturn(recipient, amount, "")) {
-            _revert(gasBefore);
+            _revert(recipient, gasBefore);
         }
     }
 
@@ -105,7 +111,7 @@ contract ICS27Account is IICS27Errors, IICS27Account, ContextUpgradeable {
     /// @return The result of the call
     function _result(address target, bool success, uint256 gasBefore) private view returns (bytes memory) {
         if (!success) {
-            _revert(gasBefore);
+            _revert(target, gasBefore);
         }
         require(LowLevelCall.returnDataSize() != 0 || target.code.length != 0, Address.AddressEmptyCode(target));
         return LowLevelCall.returnData();
@@ -113,12 +119,14 @@ contract ICS27Account is IICS27Errors, IICS27Account, ContextUpgradeable {
 
     /// @notice Bubbles up the revert data of the last call, or reverts with `FailedCall` if it has none
     /// @dev Reverts without data instead if the call most likely ran out of gas, see `OUT_OF_GAS_DIVISOR`
+    /// @param target The address that was called
     /// @param gasBefore The gas left before the call
-    function _revert(uint256 gasBefore) private view {
+    function _revert(address target, uint256 gasBefore) private view {
         if (LowLevelCall.returnDataSize() != 0) {
             LowLevelCall.bubbleRevert();
         }
-        if (gasleft() < gasBefore / OUT_OF_GAS_DIVISOR) {
+        uint256 divisor = target == address(this) ? SELF_CALL_OUT_OF_GAS_DIVISOR : OUT_OF_GAS_DIVISOR;
+        if (gasleft() < gasBefore / divisor) {
             // Reverts without data, like running out of gas, so the router fails the relay
             // solhint-disable-next-line gas-custom-errors, reason-string
             revert();
