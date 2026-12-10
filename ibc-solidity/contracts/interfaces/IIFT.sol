@@ -82,6 +82,8 @@ interface IIFT {
 
     /// @notice Initiates a transfer with default timeout (15 minutes)
     /// @dev Burns tokens from the sender and sends a GMP packet to mint on the counterparty
+    /// @dev The timeout should be longer than the finality time of the light client that tracks this chain on the
+    /// counterparty. If that takes longer than the default, use the 4-argument `iftTransfer`.
     /// @param clientId The IBC client identifier over which the transfer is being made
     /// @param receiver The address of the receiver on the counterparty chain
     /// @param amount The amount of tokens to transfer
