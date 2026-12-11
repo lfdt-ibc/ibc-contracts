@@ -40,7 +40,7 @@ members = [
 # (they are path dependencies of `packages/tendermint-light-client/solana`), which makes
 # `cargo test --all` build and run their tests under this workspace's toolchain instead of
 # the one they are pinned to. They are still usable as path dependencies while excluded.
-exclude = ["ibc-solana"]
+exclude = ["ibc-solana", "ibc-solidity/programs/benchmarks"]
 resolver = "2"
 
 [workspace.lints]
@@ -224,10 +224,11 @@ solana-keccak-hasher  = { version = "2.2", default-features = false }
 solana-msg            = { version = "2.2", default-features = false }
 
 [patch.crates-io]
-# TODO: remove on publish of verifier with &self in verify method
-tendermint.git = "https://github.com/cometbft/tendermint-rs"
-tendermint-proto.git = "https://github.com/cometbft/tendermint-rs"
-tendermint-light-client-verifier.git = "https://github.com/cometbft/tendermint-rs"
-tendermint-config.git = "https://github.com/cometbft/tendermint-rs"
-tendermint-rpc.git = "https://github.com/cometbft/tendermint-rs"
-tendermint-testgen.git = "https://github.com/cometbft/tendermint-rs"
+# bench/mldsa-steps1-2: tendermint-rs a2aa5bff (the git revision used before) + ML-DSA-65 support,
+# vendored in ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs (see its README.md).
+tendermint                       = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/tendermint" }
+tendermint-proto                 = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/proto" }
+tendermint-light-client-verifier = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/light-client-verifier" }
+tendermint-config                = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/config" }
+tendermint-rpc                   = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/rpc" }
+tendermint-testgen               = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/testgen" }

@@ -1,0 +1,86 @@
+# mldsa-steps1-2: ML-DSA-65 in the real SP1 Tendermint programs
+
+Steps 1 and 2 of the ML-DSA-65 benchmark (Step 0 is in ../mldsa-step0). Everything here was
+run locally: execute only, plus the prove path tested with SP1's mock prover. No request was
+sent to the Succinct network. **Results: [results/results.md](results/results.md).**
+
+## What is here
+
+| Path | What |
+|---|---|
+| `tendermint-rs/`, `tendermint-rs-mldsa65.patch` | tendermint-rs `a2aa5bff` (the git revision ibc-contracts already used) + one commit adding ML-DSA-65 behind an `mldsa65` feature. See below. |
+| `build-programs.sh` | builds the real `update-client` and `uc-and-membership` programs three times each into `elfs/`: default (Ed25519), `--features mldsa65` (raw), `--features mldsa65-keccak-precompile` |
+| `snapshot/` | Cosmos Hub `/validators` (height 34285856, 180 validators), fetched once |
+| `go-membership/` | builds a Cosmos SDK multistore (cosmossdk.io/store rootmulti + IAVL, 25 stores, 300k keys in `ibc`) and exports 25 real ICS23 proofs of IBC v2 packet commitments as an ABCI `store/ibc/key` query returns them |
+| `fixtures/` | 12 fixtures + `membership.json` |
+| `run-execute.sh`, `summarize.py`, `results/` | execute-only runs of every fixture and their summary |
+
+Code outside this directory (same branch):
+- `Cargo.toml` and `ibc-solidity/programs/sp1-programs/Cargo.toml`: `[patch.crates-io]` points tendermint, tendermint-proto and tendermint-light-client-verifier (and, in the root, -config, -rpc, -testgen) at `tendermint-rs/`; sp1-programs also patches libcrux-sha3 with Step 0's KECCAK_PERMUTE patch.
+- `update-client` and `uc-and-membership` programs: features `mldsa65` and `mldsa65-keccak-precompile`. The default build is unchanged Ed25519.
+- `packages/sp1-ics07-tendermint-prover`: `update_client_stdin` / `uc_and_membership_stdin`, and `request` / `wait` (submit without waiting).
+- `ibc-solidity/programs/operator`: `operator bench fixtures|update-client|uc-and-membership` (`src/runners/bench`).
+
+## tendermint-rs change (upstreamable)
+
+Feature `mldsa65` in `tendermint` (forwarded by `tendermint-light-client-verifier`), matching CometBFT `crypto/mldsa65`:
+- `PublicKey::MlDsa65` (1952 B); JSON `{"type":"cometbft/PubKeyMlDsa65","value":<base64>}`; proto `PublicKey.sum` field 4 `mldsa65` (added to the generated code of all protocol versions and to the proto compiler); `tendermint.crypto.PublicKey_Mldsa65` wrapper JSON.
+- Address `SHA256(pk)[:20]`; validator-set leaves via the existing SimpleValidator encoding; bech32 amino prefix `55650EA3`.
+- `Signature` accepts 64 or 3309 bytes (was 64 only).
+- Default `Verifier`: pure ML-DSA-65, empty context, libcrux-ml-dsa 0.0.13 (portable).
+- Tests: `tendermint/tests/mldsa65.rs` against vectors produced by CometBFT (validator JSON, addresses, proto bytes, validator-set hash, signatures, tampering). The existing tendermint and verifier test suites pass with and without the feature.
+
+The operator's fixture code checks that libcrux key generation and deterministic signing reproduce CometBFT's (circl) keys and signatures byte for byte (`cargo test -p sp1-ics07-tendermint-operator mldsa65_keys`).
+
+## Fixtures
+
+`operator bench fixtures` builds a trusted block at height H and a target block at H+100 (a skipping update) on chain `cosmoshub-4` with the snapshot's 180 voting powers and deterministic keys. Trust level 1/3, trusting period 14 days, unbonding 21 days. Every precommit has its own timestamp. The target block's app hash is the root that the membership proofs prove against.
+
+| name | signatures verified | absent in the target commit |
+|---|---:|---|
+| `*-15-*` | 15 | none (everyone signs; 2/3 is reached at the 15th validator) |
+| `*-60-*` | 60 | top 2 + 1 more |
+| `*-174-*` | 174 | top 2 + 4 others chosen so 2/3 is reached only at the last present validator |
+
+`same`: the same set on both blocks. `partial`: 30 validators of the trusted set (ranks 5, 10, ...) replaced by new keys with the same power (150 of 180 shared). The counts are checked by replaying tendermint-rs's own `check_enough_trust_and_signers` with a counting verifier; the generator refuses to write a fixture whose replay disagrees.
+
+## Reproduce locally
+
+```sh
+# from the repo root, with the SP1 toolchain (sp1up), protoc and Go >= 1.26
+cargo build --release -p sp1-ics07-tendermint-operator
+cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
+./build-programs.sh                                         # -> elfs/ (~3 min)
+(cd go-membership && go run . -o ../fixtures/membership.json)   # optional, committed (~1 min)
+../../../../target/release/operator bench fixtures \
+  --snapshot snapshot/cosmoshub-validators-page1.json --snapshot snapshot/cosmoshub-validators-page2.json \
+  --membership fixtures/membership.json --out-dir fixtures    # optional, committed; deterministic
+./run-execute.sh                                            # -> results/*.execute.{csv,json} (~3 min)
+python3 summarize.py .                                      # -> results/results.md
+```
+
+## Cluster runs
+
+`run-cluster.sh` runs the four planned cluster runs one after another, each with Ed25519, ML-DSA-65 + Keccak and ML-DSA-65 raw on the same validator set, 10 groth16 requests per scheme, one request every 90 s (round-robin), `--private-cluster`:
+
+| name | program | signatures |
+|---|---|---:|
+| `cluster-uc-15` | update-client | 15 |
+| `cluster-uc-174` | update-client | 174 |
+| `cluster-ucm1-15` | uc-and-membership, 1 packet | 15 |
+| `cluster-ucm1-174` | uc-and-membership, 1 packet | 174 |
+
+```sh
+cargo build --release -p sp1-ics07-tendermint-operator      # from the repo root
+cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
+./build-programs.sh                                         # ELFs are not committed
+export NETWORK_PRIVATE_KEY=0x...                            # requester key allowed on the reserved cluster
+./run-cluster.sh --smoke                                    # 1 request per scheme, update-client, 15 sigs
+./run-cluster.sh                                            # the 4 runs -> results/cluster-*.{execute,prove}.{csv,json}
+```
+
+Before sending anything the script checks that the operator binary, the six ELFs and the fixtures exist and that `NETWORK_PRIVATE_KEY` is exported (a `.env` file is not checked), refuses to overwrite earlier `prove.csv` files without `--force`, and prints the expected duration: about 44 min of submissions per run (30 requests, 90 s apart) plus the time the last proofs take, so roughly 3 h for all four; the smoke run submits for 3 min. `--execute-only` and `--mock` (SP1 mock prover) run the same commands without touching the network. `OUT_DIR`, `REQUESTS`, `INTERVAL` and `OPERATOR` override the defaults.
+
+Each run writes `<name>.execute.{csv,json}` from a local execute first, then `<name>.prove.{csv,json}` with every request's ID, explorer link, submit time, time to proof, proof type and stdin size; the file is rewritten after every event, so a partial run keeps its data.
+
+The fixtures in `fixtures/` on the `bench/mldsa` branch are only those the four runs use (15 and 174 signatures, same set). `operator bench fixtures` regenerates all twelve byte-for-byte (it is deterministic); `run-execute.sh` needs all twelve.

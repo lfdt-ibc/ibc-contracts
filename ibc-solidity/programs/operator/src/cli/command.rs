@@ -23,6 +23,8 @@ pub enum Commands {
     Fixtures(fixtures::Cmd),
     /// Convert Solana misbehaviour from protobuf to Borsh format (stdin → stdout)
     SolanaMisbehaviourToBorsh,
+    /// Benchmark the SP1 programs on fixtures read from files.
+    Bench(bench::Cmd),
 }
 
 /// The trust options for client operations.
@@ -265,4 +267,95 @@ fn parse_trust_threshold(input: &str) -> anyhow::Result<TrustThreshold> {
 
 fn parse_proof_type(input: &str) -> anyhow::Result<SupportedZkAlgorithm> {
     Ok(SupportedZkAlgorithm::from_str(input)?)
+}
+
+/// The cli interface for `operator bench`.
+pub mod bench {
+    use super::Parser;
+    use std::path::PathBuf;
+
+    /// Benchmark the SP1 programs on fixture files: execute locally (cycles, prover gas,
+    /// syscalls, signatures verified), then optionally send timed prove requests.
+    #[derive(Clone, Parser)]
+    #[command(about = "Benchmark the SP1 programs on fixtures read from files")]
+    pub struct Cmd {
+        /// The subcommand to run.
+        #[command(subcommand)]
+        pub command: Cmds,
+    }
+
+    /// The bench subcommands.
+    #[derive(Clone, Parser)]
+    pub enum Cmds {
+        /// Generate benchmark fixtures (Ed25519 and ML-DSA-65 light blocks for a validator snapshot).
+        Fixtures(FixturesCmd),
+        /// Benchmark the update-client program.
+        UpdateClient(BenchArgs),
+        /// Benchmark the update-client-and-membership program.
+        UcAndMembership(BenchArgs),
+    }
+
+    /// Which program a bench run uses.
+    #[derive(Clone, Copy, Debug)]
+    pub enum Program {
+        /// update-client
+        UpdateClient,
+        /// uc-and-membership
+        UcAndMembership,
+    }
+
+    /// Arguments of `operator bench fixtures`.
+    #[derive(Clone, Parser)]
+    pub struct FixturesCmd {
+        /// `CometBFT` RPC `/validators` responses (all pages) of the voting-power snapshot.
+        #[clap(long, required = true)]
+        pub snapshot: Vec<PathBuf>,
+        /// Membership proofs from `go-membership`.
+        #[clap(long)]
+        pub membership: PathBuf,
+        /// Output directory.
+        #[clap(long)]
+        pub out_dir: PathBuf,
+        /// Signature counts to generate fixtures for.
+        #[clap(long, value_delimiter = ',', default_value = "15,60,174")]
+        pub counts: Vec<usize>,
+        /// Validators replaced between the trusted and target sets in partial-overlap fixtures.
+        #[clap(long, default_value_t = 30)]
+        pub rotated: usize,
+    }
+
+    /// Arguments of `operator bench update-client` / `uc-and-membership`.
+    #[derive(Clone, Parser)]
+    pub struct BenchArgs {
+        /// A configuration to benchmark, `<ELF>=<FIXTURE>`; repeat to interleave several.
+        #[clap(long, required = true)]
+        pub run: Vec<String>,
+        /// Membership proofs per request (uc-and-membership only).
+        #[clap(long, default_value_t = 1)]
+        pub packets: usize,
+        /// Only execute locally; send no prove requests.
+        #[clap(long)]
+        pub execute_only: bool,
+        /// Prove requests per configuration.
+        #[clap(long, default_value_t = 10)]
+        pub requests: usize,
+        /// Seconds between two prove requests (over all configurations).
+        #[clap(long, default_value_t = 90)]
+        pub interval: u64,
+        /// Seconds to wait for one proof before recording it as failed.
+        #[clap(long, default_value_t = 3600)]
+        pub proof_timeout: u64,
+        /// Output directory.
+        #[clap(long, default_value = "bench-results")]
+        pub out_dir: PathBuf,
+        /// Base name of the output files (`<name>.execute.csv`, `<name>.prove.csv`, ...).
+        #[clap(long, default_value = "bench")]
+        pub name: String,
+        /// The proof type (groth16 or plonk).
+        #[clap(long, short = 'p', value_parser = super::parse_proof_type, default_value = "groth16")]
+        pub proof_type: super::SupportedZkAlgorithm,
+        /// Prove on the private (reserved) cluster, as the fixtures commands do.
+        #[clap(long, default_value = "false")]
+        pub private_cluster: bool,
+    }
 }

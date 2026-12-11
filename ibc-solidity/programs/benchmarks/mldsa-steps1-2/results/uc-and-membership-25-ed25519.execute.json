@@ -1,0 +1,140 @@
+[
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-15-same+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-15-same",
+    "scheme": "ed25519",
+    "overlap": "same",
+    "packets": 25,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 14602386,
+    "prover_gas": 15470978,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 11467,
+      "ED_DECOMPRESS": 30,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 81019,
+    "execute_seconds": 0.512675967
+  },
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-15-partial+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-15-partial",
+    "scheme": "ed25519",
+    "overlap": "partial",
+    "packets": 25,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 14596403,
+    "prover_gas": 15465440,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 11428,
+      "ED_DECOMPRESS": 30,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 81019,
+    "execute_seconds": 0.504699692
+  },
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-60-same+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-60-same",
+    "scheme": "ed25519",
+    "overlap": "same",
+    "packets": 25,
+    "validators": 180,
+    "absent": 3,
+    "signatures_verified": 60,
+    "cycles": 18122112,
+    "prover_gas": 19716394,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 45943,
+      "ED_DECOMPRESS": 120,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 80752,
+    "execute_seconds": 0.940947768
+  },
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-60-partial+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-60-partial",
+    "scheme": "ed25519",
+    "overlap": "partial",
+    "packets": 25,
+    "validators": 180,
+    "absent": 3,
+    "signatures_verified": 60,
+    "cycles": 18117333,
+    "prover_gas": 19708387,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 45785,
+      "ED_DECOMPRESS": 120,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 80752,
+    "execute_seconds": 0.91800733
+  },
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-174-same+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-174-same",
+    "scheme": "ed25519",
+    "overlap": "same",
+    "packets": 25,
+    "validators": 180,
+    "absent": 6,
+    "signatures_verified": 174,
+    "cycles": 27015717,
+    "prover_gas": 30456348,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 133071,
+      "ED_DECOMPRESS": 348,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 80486,
+    "execute_seconds": 2.066158062
+  },
+  {
+    "config": "sp1-ics07-tendermint-uc-and-membership@ed25519-174-partial+25pkt",
+    "program": "UcAndMembership",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-uc-and-membership",
+    "fixture": "ed25519-174-partial",
+    "scheme": "ed25519",
+    "overlap": "partial",
+    "packets": 25,
+    "validators": 180,
+    "absent": 6,
+    "signatures_verified": 174,
+    "cycles": 27015805,
+    "prover_gas": 30452087,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 132924,
+      "ED_DECOMPRESS": 348,
+      "SHA_COMPRESS": 4731,
+      "SHA_EXTEND": 4731
+    },
+    "stdin_bytes": 80486,
+    "execute_seconds": 1.982239565
+  }
+]

@@ -22,3 +22,11 @@ tendermint-light-client-membership = { workspace = true }
 alloy-sol-types                    = { workspace = true }
 ibc-eureka-solidity-types          = { workspace = true }
 ibc-proto                          = { workspace = true }
+tendermint-light-client-verifier = { workspace = true, optional = true }
+libcrux-sha3 = { version = "=0.0.13", optional = true, features = ["sp1-precompile"] }
+
+[features]
+# bench/mldsa-steps1-2: accept ML-DSA-65 validator keys (pure ML-DSA-65 verification, no precompile).
+mldsa65 = ["dep:tendermint-light-client-verifier", "tendermint-light-client-verifier/mldsa65"]
+# ML-DSA-65 with SHAKE routed through SP1's KECCAK_PERMUTE precompile (patched libcrux-sha3).
+mldsa65-keccak-precompile = ["mldsa65", "dep:libcrux-sha3"]

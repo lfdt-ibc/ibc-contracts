@@ -53,7 +53,12 @@ func main() {
 	nSigs := flag.Int("sigs", 174, "number of signing validators")
 	nVals := flag.Int("vals", 180, "validator set size")
 	out := flag.String("o", "vectors.json", "output file")
+	tmrs := flag.String("tmrs", "", "if set, only write the small tendermint-rs unit-test vector file to this path")
 	flag.Parse()
+	if *tmrs != "" {
+		writeTmrsVectors(*tmrs)
+		return
+	}
 
 	const chainID = "cosmoshub-4"
 	blockHash := sha256.Sum256([]byte("block"))

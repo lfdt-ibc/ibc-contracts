@@ -23,7 +23,13 @@ tracing            = { workspace = true, default-features = true }
 ibc-proto        = { workspace = true }
 
 tendermint-rpc                   = { workspace = true, features = ["http-client"] }
-tendermint-light-client-verifier = { workspace = true }
+tendermint-light-client-verifier = { workspace = true, features = ["rust-crypto", "mldsa65"] }
+
+# operator bench: fixtures with Ed25519 / ML-DSA-65 keys
+tendermint        = { workspace = true, features = ["rust-crypto", "mldsa65", "std"] }
+ed25519-consensus = { version = "2", default-features = false, features = ["std"] }
+libcrux-ml-dsa    = { version = "0.0.13", default-features = false, features = ["mldsa65"] }
+sha2              = { workspace = true }
 
 ibc-client-tendermint-types = { workspace = true }
 ibc-client-tendermint       = { workspace = true }

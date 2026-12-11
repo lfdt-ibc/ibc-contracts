@@ -11,6 +11,12 @@
 #![no_main]
 sp1_zkvm::entrypoint!(main);
 
+// bench/mldsa-steps1-2: these crates are linked only to enable ML-DSA-65 features.
+#[cfg(feature = "mldsa65-keccak-precompile")]
+use libcrux_sha3 as _;
+#[cfg(feature = "mldsa65")]
+use tendermint_light_client_verifier as _;
+
 use alloy_sol_types::SolValue;
 use ibc_client_tendermint::types::Header;
 use ibc_core_commitment_types::merkle::MerkleProof;

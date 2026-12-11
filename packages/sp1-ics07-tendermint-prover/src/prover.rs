@@ -18,7 +18,7 @@ use ibc_proto::{
 };
 use prost::Message;
 use sp1_sdk::env::EnvProver;
-use sp1_sdk::network::FulfillmentStrategy;
+use sp1_sdk::network::{FulfillmentStrategy, B256};
 use sp1_sdk::{
     CpuProver, CudaProver, Elf, MockProver, NetworkProver, ProveRequest, Prover, SP1ProofMode,
     SP1ProofWithPublicValues, SP1ProvingKey, SP1Stdin, SP1VerifyingKey,
@@ -148,6 +148,53 @@ where
         }
     }
 
+    /// The SP1 proof mode for [`Self::proof_type`].
+    ///
+    /// # Panics
+    /// If the proof type is invalid.
+    #[must_use]
+    pub fn proof_mode(&self) -> SP1ProofMode {
+        match self.proof_type {
+            SupportedZkAlgorithm::Groth16 => SP1ProofMode::Groth16,
+            SupportedZkAlgorithm::Plonk => SP1ProofMode::Plonk,
+            SupportedZkAlgorithm::__Invalid => panic!("unsupported zk algorithm"),
+        }
+    }
+
+    /// Submit a proof request to the prover network without waiting for the proof, returning
+    /// its request ID. Returns `Ok(None)` for provers that are not [`Sp1Prover::Network`];
+    /// prove with [`Self::prove`] instead.
+    ///
+    /// # Errors
+    /// If the network rejects the request.
+    pub async fn request(&self, stdin: SP1Stdin) -> anyhow::Result<Option<B256>> {
+        match (self.prover_client, &self.pkey) {
+            (Sp1Prover::Network(p, strategy), Sp1ProvingKey::Standard(pk)) => Ok(Some(
+                p.prove(pk, stdin)
+                    .mode(self.proof_mode())
+                    .strategy(*strategy)
+                    .request()
+                    .await?,
+            )),
+            _ => Ok(None),
+        }
+    }
+
+    /// Wait for a proof requested with [`Self::request`].
+    ///
+    /// # Errors
+    /// If the prover is not a network prover, the request fails or the timeout passes.
+    pub async fn wait(
+        &self,
+        request_id: B256,
+        timeout: Option<std::time::Duration>,
+    ) -> anyhow::Result<SP1ProofWithPublicValues> {
+        match self.prover_client {
+            Sp1Prover::Network(p, _) => p.wait_proof(request_id, timeout, None).await,
+            _ => anyhow::bail!("wait is only available for the network prover"),
+        }
+    }
+
     /// Prove the given input.
     /// # Panics
     /// If the proof cannot be generated or validated.
@@ -179,17 +226,8 @@ impl SP1ICS07TendermintProver<'_, UpdateClientProgram> {
         proposed_header: &Header,
         time: u128,
     ) -> SP1ProofWithPublicValues {
-        let encoded_1 = client_state.abi_encode();
-        let encoded_2 = trusted_consensus_state.abi_encode();
-        let encoded_3 = proposed_header.encode_to_vec();
-        let encoded_4 = time.to_le_bytes().into();
-
-        let mut stdin = SP1Stdin::new();
-        stdin.write_vec(encoded_1);
-        stdin.write_vec(encoded_2);
-        stdin.write_vec(encoded_3);
-        stdin.write_vec(encoded_4);
-
+        let stdin =
+            update_client_stdin(client_state, trusted_consensus_state, proposed_header, time);
         self.prove(stdin).await
     }
 }
@@ -235,24 +273,13 @@ impl SP1ICS07TendermintProver<'_, UpdateClientAndMembershipProgram> {
         time: u128,
         kv_proofs: Vec<(KVPair, MerkleProof)>,
     ) -> SP1ProofWithPublicValues {
-        assert!(!kv_proofs.is_empty(), "No key-value pairs to prove");
-        let len = u16::try_from(kv_proofs.len()).expect("too many key-value pairs");
-        let encoded_1 = client_state.abi_encode();
-        let encoded_2 = trusted_consensus_state.abi_encode();
-        let encoded_3 = proposed_header.encode_to_vec();
-        let encoded_4 = time.to_le_bytes().into();
-
-        let mut stdin = SP1Stdin::new();
-        stdin.write_vec(encoded_1);
-        stdin.write_vec(encoded_2);
-        stdin.write_vec(encoded_3);
-        stdin.write_vec(encoded_4);
-        stdin.write_slice(&len.to_le_bytes());
-        for (kv_pair, proof) in kv_proofs {
-            stdin.write_vec(kv_pair.abi_encode());
-            stdin.write_vec(proof.encode_vec());
-        }
-
+        let stdin = uc_and_membership_stdin(
+            client_state,
+            trusted_consensus_state,
+            proposed_header,
+            time,
+            kv_proofs,
+        );
         self.prove(stdin).await
     }
 }
@@ -285,4 +312,44 @@ impl SP1ICS07TendermintProver<'_, MisbehaviourProgram> {
 
         self.prove(stdin).await
     }
+}
+
+/// The stdin of the update-client program.
+#[must_use]
+pub fn update_client_stdin(
+    client_state: &SolClientState,
+    trusted_consensus_state: &SolConsensusState,
+    proposed_header: &Header,
+    time: u128,
+) -> SP1Stdin {
+    let mut stdin = SP1Stdin::new();
+    stdin.write_vec(client_state.abi_encode());
+    stdin.write_vec(trusted_consensus_state.abi_encode());
+    stdin.write_vec(proposed_header.encode_to_vec());
+    stdin.write_vec(time.to_le_bytes().into());
+    stdin
+}
+
+/// The stdin of the update-client-and-membership program.
+///
+/// # Panics
+/// If `kv_proofs` is empty or has more than `u16::MAX` entries.
+#[must_use]
+pub fn uc_and_membership_stdin(
+    client_state: &SolClientState,
+    trusted_consensus_state: &SolConsensusState,
+    proposed_header: &Header,
+    time: u128,
+    kv_proofs: Vec<(KVPair, MerkleProof)>,
+) -> SP1Stdin {
+    assert!(!kv_proofs.is_empty(), "No key-value pairs to prove");
+    let len = u16::try_from(kv_proofs.len()).expect("too many key-value pairs");
+    let mut stdin =
+        update_client_stdin(client_state, trusted_consensus_state, proposed_header, time);
+    stdin.write_slice(&len.to_le_bytes());
+    for (kv_pair, proof) in kv_proofs {
+        stdin.write_vec(kv_pair.abi_encode());
+        stdin.write_vec(proof.encode_vec());
+    }
+    stdin
 }

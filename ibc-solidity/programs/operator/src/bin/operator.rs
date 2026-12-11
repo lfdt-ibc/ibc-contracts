@@ -2,8 +2,9 @@
 
 use clap::Parser;
 use sp1_ics07_tendermint_operator::{
-    cli::command::{fixtures, Commands, OperatorCli},
+    cli::command::{bench, fixtures, Commands, OperatorCli},
     runners::{
+        bench as bench_runner,
         fixtures::{membership, misbehaviour, uc_and_mem, update_client},
         solana_misbehaviour_to_borsh,
     },
@@ -31,5 +32,14 @@ async fn main() -> anyhow::Result<()> {
             fixtures::Cmds::Misbehaviour(args) => misbehaviour::run(args).await,
         },
         Commands::SolanaMisbehaviourToBorsh => solana_misbehaviour_to_borsh::run(),
+        Commands::Bench(cmd) => match cmd.command {
+            bench::Cmds::Fixtures(args) => bench_runner::run_fixtures(&args),
+            bench::Cmds::UpdateClient(args) => {
+                bench_runner::run(bench::Program::UpdateClient, args).await
+            }
+            bench::Cmds::UcAndMembership(args) => {
+                bench_runner::run(bench::Program::UcAndMembership, args).await
+            }
+        },
     }
 }

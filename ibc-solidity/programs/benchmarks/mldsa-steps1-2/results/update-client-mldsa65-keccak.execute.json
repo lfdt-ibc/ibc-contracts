@@ -1,0 +1,134 @@
+[
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-15-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-15-same",
+    "scheme": "mldsa65",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 34527640,
+    "prover_gas": 55481816,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 2775,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1323797,
+    "execute_seconds": 0.819827129
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-15-partial",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-15-partial",
+    "scheme": "mldsa65",
+    "overlap": "partial",
+    "packets": 0,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 34523884,
+    "prover_gas": 55479083,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 2775,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1323797,
+    "execute_seconds": 0.853381204
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-60-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-60-same",
+    "scheme": "mldsa65",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 3,
+    "signatures_verified": 60,
+    "cycles": 69849311,
+    "prover_gas": 102582701,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 11100,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1313789,
+    "execute_seconds": 1.507453755
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-60-partial",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-60-partial",
+    "scheme": "mldsa65",
+    "overlap": "partial",
+    "packets": 0,
+    "validators": 180,
+    "absent": 3,
+    "signatures_verified": 60,
+    "cycles": 69853909,
+    "prover_gas": 102586128,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 11100,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1313789,
+    "execute_seconds": 1.491984285
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-174-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-174-same",
+    "scheme": "mldsa65",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 6,
+    "signatures_verified": 174,
+    "cycles": 159414745,
+    "prover_gas": 220831198,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 32190,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1303782,
+    "execute_seconds": 3.429070717
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-174-partial",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-174-partial",
+    "scheme": "mldsa65",
+    "overlap": "partial",
+    "packets": 0,
+    "validators": 180,
+    "absent": 6,
+    "signatures_verified": 174,
+    "cycles": 159404835,
+    "prover_gas": 220823143,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 32190,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1303782,
+    "execute_seconds": 3.196265974
+  }
+]
