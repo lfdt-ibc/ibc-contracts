@@ -18,20 +18,23 @@
 #   --execute-only   run every command with --execute-only instead of --private-cluster
 #   --mock           run every command with SP1_PROVER=mock (no --private-cluster);
 #                    REQUESTS and GAP default to 1 and 1 in this mode
+# --only <name>   run just one of the four runs (e.g. --only cluster-uc-15)
 # Other options: --force overwrites existing results; OUT_DIR, REQUESTS, GAP, OPERATOR
 # override the output directory, requests per scheme, seconds between one proof and the next
 # request, and the operator binary.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SMOKE=0 MODE=cluster FORCE=0
-for a in "$@"; do
+SMOKE=0 MODE=cluster FORCE=0 ONLY=
+while [[ $# -gt 0 ]]; do
+  a=$1; shift
   case "$a" in
+    --only) ONLY=${1:?--only needs a run name}; shift ;;
     --smoke) SMOKE=1 ;;
     --execute-only) MODE=execute ;;
     --mock) MODE=mock ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -52,6 +55,12 @@ RUNS=(
   "cluster-ucm1-174|uc-and-membership|--packets 1|sp1-ics07-tendermint-uc-and-membership|174"
 )
 [[ $SMOKE == 1 ]] && RUNS=("cluster-smoke-uc-15|update-client||sp1-ics07-tendermint-update-client|15")
+if [[ -n $ONLY ]]; then
+  sel=()
+  for run in "${RUNS[@]}"; do [[ ${run%%|*} == "$ONLY" ]] && sel+=("$run"); done
+  [[ ${#sel[@]} == 1 ]] || { echo "error: --only: no run named $ONLY" >&2; exit 2; }
+  RUNS=("${sel[@]}")
+fi
 
 # scheme: ELF suffix and fixture prefix
 SCHEMES=("|ed25519" "-mldsa65-keccak|mldsa65" "-mldsa65-raw|mldsa65")
