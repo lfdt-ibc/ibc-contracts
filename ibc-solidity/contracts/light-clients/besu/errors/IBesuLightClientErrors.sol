@@ -62,7 +62,8 @@ interface IBesuLightClientErrors {
     /// @notice The trusted consensus state is outside the trusting period.
     /// @param trustedTimestamp Timestamp of the trusted consensus state.
     /// @param currentTimestamp The current block timestamp.
-    /// @param trustingPeriod The configured trusting period.
+    /// @param trustingPeriod The period that was applied: the configured trusting period, or twice that for the
+    /// trusted state of a header submitted as misbehaviour evidence.
     error ConsensusStateExpired(uint64 trustedTimestamp, uint256 currentTimestamp, uint64 trustingPeriod);
     /// @notice The submitted consensus state preimage does not match the expected hash.
     /// @param expectedHash The expected consensus state hash.

@@ -410,7 +410,41 @@ abstract contract QBFTSimSuiteTest is Test {
         vm.expectRevert(abi.encodeWithSelector(IBesuLightClientErrors.InsufficientValidatorQuorum.selector, 2, 3));
         client.misbehaviour(_conflictingHeadersMisbehaviour(update3, underSigned));
 
+        // The trusted state of a misbehaviour header expires after two trusting periods.
         uint64 trustedTimestamp = sim.blockAt(2).timestamp;
+        vm.warp(trustedTimestamp + 2 * TRUSTING_PERIOD);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IBesuLightClientErrors.ConsensusStateExpired.selector,
+                trustedTimestamp,
+                vm.getBlockTimestamp(),
+                2 * TRUSTING_PERIOD
+            )
+        );
+        client.misbehaviour(_conflictingHeadersMisbehaviour(update3, update4));
+        vm.stopPrank();
+
+        assertFalse(_isFrozen(client));
+    }
+
+    /// @dev A header forged just before its trusted state expires stays stored once that state can no longer back an
+    /// update. The honest header at the same height still freezes the client as misbehaviour evidence, until the
+    /// trusted state is two trusting periods old.
+    function test_conflictingHeadersAfterTrustedStateExpired() public {
+        uint64 trustedTimestamp = sim.blockAt(2).timestamp;
+        SimHeader.Data memory forged = sim.nextBlock();
+        forged.stateRoot = keccak256("forged");
+        forged = sim.seal(forged);
+        sim.produceBlocks(1);
+        bytes memory forgedUpdate = sim.updateMsg(2, forged);
+        bytes memory honestUpdate = sim.updateMsg(2, 3);
+        bytes32 forgedHash = keccak256(abi.encode(_consensusState(forged)));
+        bytes32 honestHash = keccak256(abi.encode(sim.consensusState(3)));
+
+        vm.startPrank(ics26Router);
+        vm.warp(trustedTimestamp + TRUSTING_PERIOD - 1);
+        assertEq(uint8(client.updateClient(forgedUpdate)), uint8(ILightClientMsgs.UpdateResult.Update));
+
         vm.warp(trustedTimestamp + TRUSTING_PERIOD);
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -420,10 +454,14 @@ abstract contract QBFTSimSuiteTest is Test {
                 TRUSTING_PERIOD
             )
         );
-        client.misbehaviour(_conflictingHeadersMisbehaviour(update3, update4));
-        vm.stopPrank();
+        client.updateClient(honestUpdate);
 
-        assertFalse(_isFrozen(client));
+        vm.warp(trustedTimestamp + 2 * TRUSTING_PERIOD - 1);
+        vm.expectEmit(address(client));
+        emit IBesuLightClient.DoubleSign(3, forgedHash, honestHash);
+        client.misbehaviour(_conflictingHeadersMisbehaviour(honestUpdate, honestUpdate));
+        assertTrue(_isFrozen(client));
+        vm.stopPrank();
     }
 
     /// @dev A paused client rejects updates but can still be frozen by misbehaviour submitted through the router.
