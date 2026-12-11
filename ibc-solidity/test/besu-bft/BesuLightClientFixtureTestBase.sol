@@ -277,6 +277,7 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         client.updateClient(_encodeUpdate(fixture.nonAdjacentUpdate));
         bytes32 storedHash = client.getConsensusStateHash(fixture.nonAdjacentUpdate.height);
 
+        _expectNoConsensusStateStored();
         ILightClientMsgs.UpdateResult result = client.updateClient(_encodeUpdate(fixture.nonAdjacentUpdate));
         vm.stopPrank();
 
@@ -346,6 +347,7 @@ abstract contract BesuLightClientFixtureTestBase is Test {
             })
         );
 
+        _expectNoConsensusStateStored();
         vm.expectEmit(address(client));
         emit IBesuLightClient.DoubleSign(height, trustedHash, conflictingHash);
         ILightClientMsgs.UpdateResult result = client.updateClient(_encodeUpdate(fixture.conflictingUpdate));
@@ -1657,6 +1659,12 @@ abstract contract BesuLightClientFixtureTestBase is Test {
     {
         assertEq(proofHeight, fixture.nonAdjacentUpdate.height, "unsupported proof height");
         return _expectedConsensusState(fixture.nonAdjacentUpdate);
+    }
+
+    /// @dev Expects the next call to emit no `ConsensusStateStored` event, whatever its arguments.
+    function _expectNoConsensusStateStored() internal {
+        vm.expectEmit(false, false, false, false, address(client), 0);
+        emit IBesuLightClient.ConsensusStateStored(0, bytes32(0), 0);
     }
 
     function _consensusStateHash(IBesuLightClientMsgs.ConsensusState memory consensusState)
