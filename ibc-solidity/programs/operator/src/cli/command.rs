@@ -293,6 +293,18 @@ pub mod bench {
         UpdateClient(BenchArgs),
         /// Benchmark the update-client-and-membership program.
         UcAndMembership(BenchArgs),
+        /// Print what the prover network reports for a request (read-only).
+        Lookup(LookupCmd),
+    }
+
+    /// Arguments of \`operator bench lookup\`.
+    #[derive(Clone, Parser)]
+    pub struct LookupCmd {
+        /// The request ID (0x-prefixed hex).
+        pub request_id: String,
+        /// Look the request up on the private (reserved) cluster.
+        #[clap(long, default_value = "false")]
+        pub private_cluster: bool,
     }
 
     /// Which program a bench run uses.

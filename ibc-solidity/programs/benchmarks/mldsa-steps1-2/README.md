@@ -83,4 +83,8 @@ Before sending anything the script checks that the operator binary, the six ELFs
 
 Each run writes `<name>.execute.{csv,json}` from a local execute first, then `<name>.prove.{csv,json}` with every request's ID, explorer link, submit time, time to proof, proof type and stdin size; the file is rewritten after every event, so a partial run keeps its data.
 
+After each proof, the operator asks the network for the request's details (`get_proof_request`) and adds `network_gas_used`, `network_gas_limit`, `network_cycles`, `created_at`, `fulfilled_at`, `network_seconds` (fulfilled_at - created_at, whole seconds), `fulfillment_status` and `execution_status`; if the lookup fails the columns stay empty and `lookup_error` says why. `time_to_proof_seconds` is still the client-side time from submit to proof.
+
+`operator bench lookup <request_id> [--private-cluster]` prints the same fields for one request. It is read-only, but sp1-sdk builds its network client around a requester key, so it needs `NETWORK_PRIVATE_KEY` too.
+
 The fixtures in `fixtures/` on the `bench/mldsa` branch are only those the four runs use (15 and 174 signatures, same set). `operator bench fixtures` regenerates all twelve byte-for-byte (it is deterministic); `run-execute.sh` needs all twelve.

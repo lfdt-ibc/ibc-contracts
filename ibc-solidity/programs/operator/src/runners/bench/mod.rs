@@ -39,11 +39,14 @@ use sp1_ics07_tendermint_prover::{
     },
 };
 use sp1_sdk::{
-    network::{FulfillmentStrategy, NetworkMode},
-    Elf, Prover, ProverClient, SP1Stdin,
+    network::{
+        proto::types::{ExecutionStatus, FulfillmentStatus},
+        FulfillmentStrategy, NetworkMode, B256,
+    },
+    Elf, NetworkProver, Prover, ProverClient, SP1Stdin,
 };
 
-use crate::cli::command::bench::{BenchArgs, FixturesCmd, Program};
+use crate::cli::command::bench::{BenchArgs, FixturesCmd, LookupCmd, Program};
 use fixture::{BenchFixture, GenParams};
 
 /// `operator bench fixtures`
@@ -110,6 +113,98 @@ struct ProveRecord {
     time_to_proof_seconds: Option<f64>,
     stdin_bytes: usize,
     status: String,
+    #[serde(flatten)]
+    network: NetworkStats,
+}
+
+/// What the prover network itself reports for a request (\`get_proof_request\`).
+#[derive(Serialize, Clone, Default)]
+pub struct NetworkStats {
+    /// Prover gas used, as the network accounts it.
+    pub network_gas_used: Option<u64>,
+    /// Gas limit the request was submitted with.
+    pub network_gas_limit: Option<u64>,
+    /// Cycles of the network's execution.
+    pub network_cycles: Option<u64>,
+    /// When the network created the request (RFC 3339, second resolution).
+    pub created_at: Option<String>,
+    /// When the network marked it fulfilled (RFC 3339, second resolution).
+    pub fulfilled_at: Option<String>,
+    /// fulfilled_at - created_at, seconds.
+    pub network_seconds: Option<u64>,
+    /// Fulfillment status name.
+    pub fulfillment_status: Option<String>,
+    /// Execution status name.
+    pub execution_status: Option<String>,
+    /// Why the lookup failed, if it did.
+    pub lookup_error: Option<String>,
+}
+
+fn unix_rfc3339(secs: u64) -> Option<String> {
+    tendermint::Time::from_unix_timestamp(i64::try_from(secs).ok()?, 0)
+        .ok()
+        .map(|t| t.to_rfc3339())
+}
+
+/// Ask the network for a request's details. Never fails: errors and missing fields are left empty.
+pub async fn network_stats(prover: &NetworkProver, request_id: B256) -> NetworkStats {
+    match prover.get_proof_request(request_id).await {
+        Err(e) => NetworkStats {
+            lookup_error: Some(format!("{e}")),
+            ..NetworkStats::default()
+        },
+        Ok(None) => NetworkStats {
+            lookup_error: Some("request not found".into()),
+            ..NetworkStats::default()
+        },
+        Ok(Some(r)) => NetworkStats {
+            network_gas_used: r.gas_used,
+            network_gas_limit: Some(r.gas_limit).filter(|g| *g > 0),
+            network_cycles: r.cycles,
+            created_at: Some(r.created_at).filter(|t| *t > 0).and_then(unix_rfc3339),
+            fulfilled_at: r.fulfilled_at.and_then(unix_rfc3339),
+            network_seconds: r
+                .fulfilled_at
+                .and_then(|f| f.checked_sub(r.created_at))
+                .filter(|_| r.created_at > 0),
+            fulfillment_status: FulfillmentStatus::try_from(r.fulfillment_status)
+                .ok()
+                .map(|s| s.as_str_name().to_string()),
+            execution_status: ExecutionStatus::try_from(r.execution_status)
+                .ok()
+                .map(|s| s.as_str_name().to_string()),
+            lookup_error: None,
+        },
+    }
+}
+
+/// \`operator bench lookup\`: print what the network reports for one request (read-only).
+///
+/// # Errors
+/// If the request ID does not parse or no requester key is configured.
+pub async fn run_lookup(args: &LookupCmd) -> Result<()> {
+    let id: B256 = args
+        .request_id
+        .parse()
+        .map_err(|e| anyhow!("request id: {e}"))?;
+    // The SDK's network client is built around a requester signer even for reads.
+    ensure!(
+        std::env::var("NETWORK_PRIVATE_KEY").is_ok_and(|k| !k.is_empty()),
+        "NETWORK_PRIVATE_KEY is not set: sp1-sdk's NetworkProver needs a requester key to be built, even for read-only lookups"
+    );
+    let prover = if args.private_cluster {
+        ProverClient::builder()
+            .network_for(NetworkMode::Reserved)
+            .build()
+            .await
+    } else {
+        ProverClient::builder().network().build().await
+    };
+    let stats = network_stats(&prover, id).await;
+    let mut out = serde_json::to_value(&stats)?;
+    out["request_id"] = serde_json::Value::String(id.to_string());
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    Ok(())
 }
 
 fn rfc3339(t: SystemTime) -> String {
@@ -441,6 +536,7 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
             time_to_proof_seconds: None,
             stdin_bytes: c.stdin_bytes,
             status: "submitted".into(),
+            network: NetworkStats::default(),
         };
         match request {
             Err(e) => rec.status = format!("submit failed: {e}"),
@@ -457,6 +553,10 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
                 let base = rec.clone();
                 let prover = &provers[ci];
                 let stdin = c.stdin.clone();
+                let network = match &sp1_prover {
+                    Sp1Prover::Network(np, _) => Some(np),
+                    _ => None,
+                };
                 pending.push(async move {
                     let mut r = base;
                     let res = match (prover, id) {
@@ -472,6 +572,9 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
                         }
                     };
                     r.time_to_proof_seconds = Some(t0.elapsed().as_secs_f64());
+                    if let (Some(np), Some(id)) = (network, id) {
+                        r.network = network_stats(np, id).await;
+                    }
                     r.status = match res {
                         Ok(()) => "fulfilled".into(),
                         Err(e) => format!("failed: {e}"),

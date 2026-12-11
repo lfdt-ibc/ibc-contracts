@@ -37,6 +37,7 @@ async fn main() -> anyhow::Result<()> {
             bench::Cmds::UpdateClient(args) => {
                 bench_runner::run(bench::Program::UpdateClient, args).await
             }
+            bench::Cmds::Lookup(args) => bench_runner::run_lookup(&args).await,
             bench::Cmds::UcAndMembership(args) => {
                 bench_runner::run(bench::Program::UcAndMembership, args).await
             }
