@@ -19,6 +19,9 @@ import { LowLevelCall } from "@openzeppelin-contracts/utils/LowLevelCall.sol";
 /// @dev The router reports this contract as the relayer to IBC applications.
 /// @dev Built for relaying to `ICS26Router`: a call that fails like the router does when it runs out of gas reverts the
 /// batch even if it is allowed to fail, see `IBCMulticallCallOutOfGas`.
+/// @dev A packet that always fails this way reverts every batch that includes it, at any gas limit. So does a call that
+/// later calls depend on, such as the one that carries the account proof for `BesuLightClient`. Relayers must simulate
+/// a failed batch and resubmit it without the packet that caused the failure.
 contract IBCMulticall is IIBCMulticallErrors, IIBCMulticall, AccessManagedUpgradeable, UUPSUpgradeable {
     // natlint-disable-next-line MissingNotice
     constructor() {
