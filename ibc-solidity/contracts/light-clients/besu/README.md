@@ -95,11 +95,12 @@ struct MsgUpdateClient {
 ```
 
 - `headerRlp`: the Besu block header RLP in its commit-seal signing form; see "Commit-seal signing form" below.
-- `commitSeals`: the commit seals from the header's `extraData`, with two rewrites the submitter must apply. Rewriting seals is safe because they sign `headerRlp`, which excludes them.
+- `commitSeals`: the commit seals from the header's `extraData`, with three rewrites the submitter must apply. Rewriting seals is safe because they sign `headerRlp`, which excludes them.
   - The commit seals must be ordered by recovered signer address in strictly ascending order. Besu does not order them this way, so the submitter must reorder them.
   - Each commit seal must be a 65-byte `r || s || v` signature with `v` set to 27 or 28. Besu encodes the recovery id as 0 or 1, so the submitter must add 27 to it. Seals with a 0/1 recovery id revert in OpenZeppelin's `ECDSA.recover`.
+  - Each commit seal must have its `s` value in the lower half of the curve order. Besu signs with a low `s`, but it accepts a high `s` when it validates the seals of a block, so a validator can publish the high-`s` form of its seal. The submitter must replace such a seal with its low-`s` form, `n - s` with the recovery id flipped, which recovers the same signer. Seals with a high `s` revert in OpenZeppelin's `ECDSA.recover`.
 
-  The proof-api `besu-to-eth` module applies both rewrites.
+  The proof-api `besu-to-eth` module applies all three rewrites.
 
 - `trustedHeight`: must use `revisionNumber == 0` and identify a stored consensus state hash.
 - `consensusStatePreimage`: the consensus state trusted at `trustedHeight`. Its hash must match the stored hash.
