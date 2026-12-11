@@ -171,6 +171,10 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         vm.warp(deployment.timestamp);
         if (deployment.expectedRevert.length != 0) {
             vm.expectRevert(deployment.expectedRevert);
+        } else {
+            uint64 height = deployment.clientState.latestHeight.revisionHeight;
+            vm.expectEmit();
+            emit IBesuLightClient.ConsensusStateStored(height, _consensusStateHash(deployment.consensusState), height);
         }
         client = _deployClient(deployment.clientState, deployment.consensusState);
 
@@ -273,6 +277,7 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         client.updateClient(_encodeUpdate(fixture.nonAdjacentUpdate));
         bytes32 storedHash = client.getConsensusStateHash(fixture.nonAdjacentUpdate.height);
 
+        _expectNoConsensusStateStored();
         ILightClientMsgs.UpdateResult result = client.updateClient(_encodeUpdate(fixture.nonAdjacentUpdate));
         vm.stopPrank();
 
@@ -289,6 +294,12 @@ abstract contract BesuLightClientFixtureTestBase is Test {
         }
 
         if (update.expectedRevert.length == 0) {
+            vm.expectEmit(address(client));
+            emit IBesuLightClient.ConsensusStateStored(
+                update.expectedState.height,
+                _consensusStateHash(_expectedConsensusState(update.expectedState)),
+                update.expectedState.height
+            );
             ILightClientMsgs.UpdateResult result = client.updateClient(update.update);
 
             assertEq(uint8(result), uint8(ILightClientMsgs.UpdateResult.Update));
@@ -336,6 +347,7 @@ abstract contract BesuLightClientFixtureTestBase is Test {
             })
         );
 
+        _expectNoConsensusStateStored();
         vm.expectEmit(address(client));
         emit IBesuLightClient.DoubleSign(height, trustedHash, conflictingHash);
         ILightClientMsgs.UpdateResult result = client.updateClient(_encodeUpdate(fixture.conflictingUpdate));
@@ -1647,6 +1659,12 @@ abstract contract BesuLightClientFixtureTestBase is Test {
     {
         assertEq(proofHeight, fixture.nonAdjacentUpdate.height, "unsupported proof height");
         return _expectedConsensusState(fixture.nonAdjacentUpdate);
+    }
+
+    /// @dev Expects the next call to emit no `ConsensusStateStored` event, whatever its arguments.
+    function _expectNoConsensusStateStored() internal {
+        vm.expectEmit(false, false, false, false, address(client), 0);
+        emit IBesuLightClient.ConsensusStateStored(0, bytes32(0), 0);
     }
 
     function _consensusStateHash(IBesuLightClientMsgs.ConsensusState memory consensusState)

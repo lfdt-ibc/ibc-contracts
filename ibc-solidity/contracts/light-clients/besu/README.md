@@ -18,6 +18,8 @@ struct ConsensusState {
 
 The full consensus state is **not** retrievable from the contract; `getConsensusStateHash(uint64)` on `IBesuLightClient` returns only the stored hash and reverts with `ConsensusStateNotFound` for unknown heights. Every `updateClient`, `verifyMembership`, and `verifyNonMembership` call must carry the preimage of the consensus state it relies on, and the contract checks it against the stored hash before use. A mismatch reverts with `ConsensusStatePreimageMismatch(expectedHash, actualHash)`; an unknown height reverts with `ConsensusStateNotFound(height)`.
 
+Each time a consensus state is stored, at construction and on each successful update, the client emits `ConsensusStateStored(revisionHeight, consensusStateHash, latestHeight)`, so an off-chain monitor can compare the stored states with the canonical chain without decoding update calldata.
+
 Relayers therefore need to keep the preimages of the heights they intend to reference, or rebuild them from the Besu chain: `timestamp`, `stateRoot`, and `validators` all come from the header at that height. Rebuilding a preimage never requires `eth_getProof`, so it keeps working for heights whose state a Bonsai-backed Besu node has already pruned.
 
 ## Verification model notes
@@ -125,7 +127,7 @@ On update, the contract:
 2. checks the trusted consensus state preimage against the stored hash and the trusting period,
 3. recovers the commit-seal signers from `keccak256(headerRlp)` with OpenZeppelin's `ECDSA.recover`, rejecting an empty `commitSeals`, seals that are not 65 bytes, and seals that are not strictly ascending by signer,
 4. checks trusted-validator overlap against the preimage validators and quorum against the new header validators,
-5. stores `keccak256(abi.encode(ConsensusState))` for the new height, built from the header timestamp, the header `stateRoot`, and the header validator set.
+5. stores `keccak256(abi.encode(ConsensusState))` for the new height, built from the header timestamp, the header `stateRoot`, and the header validator set, and emits `ConsensusStateStored`.
 
 Submitting a header whose derived consensus state hash already matches the stored hash at that height returns `UpdateResult.NoOp`. A validly signed header that derives a different consensus state at an already stored height is a double sign: the client sets `ClientState.isFrozen`, emits `DoubleSign`, and returns `UpdateResult.Misbehaviour` without storing the conflicting consensus state.
 
