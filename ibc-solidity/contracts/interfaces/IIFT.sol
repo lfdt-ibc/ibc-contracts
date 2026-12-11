@@ -51,6 +51,9 @@ interface IIFT {
 
     /// @notice Registers a new IBC bridge to a counterparty IFT contract
     /// @dev Only callable by the authority. Both sides must register before transfers can succeed.
+    /// @dev `counterpartyIFTAddress` is compared with the ICS27 packet sender as a raw string, so it must be in the
+    /// form that the counterparty's ICS27-GMP writes: the EIP-55 checksum form for EVM counterparties. In any other
+    /// form, such as lowercase, every inbound mint fails with `IFTUnauthorizedMint`.
     /// @param clientId The IBC client identifier on the local chain
     /// @param counterpartyIFTAddress The address of the IFT contract on the counterparty chain
     /// @param iftSendCallConstructor The address of the call constructor for the counterparty chain

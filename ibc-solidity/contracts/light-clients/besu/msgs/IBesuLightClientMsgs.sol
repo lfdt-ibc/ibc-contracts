@@ -7,6 +7,9 @@ import { IICS02ClientMsgs } from "../../../msgs/IICS02ClientMsgs.sol";
 /// @notice Defines shared message and state types for Besu BFT light clients.
 interface IBesuLightClientMsgs {
     /// @notice Fraction of the trusted validator set that must sign a new header.
+    /// @dev The fraction is not a strict minimum. A trusted set of `n` validators requires `ceil(n * fraction)`
+    /// signers, capped at `floor(2n / 3)` and never less than `floor(n / 3) + 1`, so 2 of 4 validators satisfy a
+    /// fraction of 2/3.
     /// @param numerator Numerator of the fraction.
     /// @param denominator Denominator of the fraction.
     struct TrustThreshold {
@@ -20,7 +23,7 @@ interface IBesuLightClientMsgs {
     /// @param trustingPeriod Maximum age in seconds for a trusted consensus state. Must be within `(0, 30 days]`.
     /// @param maxClockDrift Maximum allowed future drift in seconds for submitted headers. Must be at most 12 seconds.
     /// @param isFrozen Whether the client has been permanently frozen due to misbehaviour.
-    /// @param trustLevel Minimum fraction of the trusted validator set that must sign a new header.
+    /// @param trustLevel Fraction of the trusted validator set that must sign a new header, see `TrustThreshold`.
     struct ClientState {
         address ibcRouter;
         IICS02ClientMsgs.Height latestHeight;
@@ -86,8 +89,9 @@ interface IBesuLightClientMsgs {
     /// @notice Misbehaviour message containing two validly signed headers that conflict with each other.
     /// @dev Each header is verified against its own trusted consensus state exactly as in `updateClient`, except that
     /// the clock drift check is skipped. A header whose timestamp is not greater than its trusted consensus state's
-    /// timestamp proves time non-monotonicity on its own; the other header may then be any valid header, including
-    /// the same one. Otherwise, headers at the same height with different consensus states prove a double sign, and
+    /// timestamp proves time non-monotonicity on its own. If it is the first header, the second header is not
+    /// verified. If it is the second header, the first header must still be valid, and may be the same header.
+    /// Otherwise, headers at the same height with different consensus states prove a double sign, and
     /// headers at different heights where the lower header's timestamp is not less than the higher header's
     /// timestamp prove time non-monotonicity. The same applies to timestamps that increase by less than one second per
     /// block and to a validator set change of more validators than the height difference, whether between a header and
