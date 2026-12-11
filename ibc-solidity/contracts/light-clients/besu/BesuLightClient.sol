@@ -32,6 +32,12 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
     bytes32 private constant IBCSTORE_STORAGE_SLOT = 0x1260944489272988d9df285149b5aa1b0f48f2136d6f416159f840a3e0747600;
     /// @notice Maximum allowed trusting period.
     uint64 private constant MAX_TRUSTING_PERIOD = 30 days;
+    /// @notice Number of trusting periods for which a consensus state can still be the trusted state of a header
+    /// submitted as misbehaviour evidence.
+    /// @dev A header accepted by `updateClient` just before its trusted state expires can verify proofs for one more
+    /// trusting period. Two periods keep that trusted state usable as evidence for as long, less at most
+    /// `maxClockDrift`, so that a conflicting header can still freeze the client.
+    uint64 private constant EVIDENCE_TRUSTING_PERIODS = 2;
     /// @notice Maximum allowed clock drift.
     /// @dev Covers the host `block.timestamp` lagging the time of inclusion by up to one Ethereum slot
     uint64 private constant MAX_CLOCK_DRIFT = 12 seconds;
@@ -116,7 +122,7 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
     {
         IBesuLightClientMsgs.MsgUpdateClient memory msg_ = abi.decode(updateMsg, (IBesuLightClientMsgs.MsgUpdateClient));
         (uint64 height, IBesuLightClientMsgs.ConsensusState memory newConsensusState, bool sameValidators) =
-            _verifyHeader(msg_);
+            _verifyHeader(msg_, clientState.trustingPeriod);
         // Checked here rather than in `_verifyHeader` so `misbehaviour` can still use future headers as evidence.
         require(
             block.timestamp + clientState.maxClockDrift >= newConsensusState.timestamp,
@@ -165,7 +171,9 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
 
         IBesuLightClientMsgs.MembershipProof memory proof =
             abi.decode(msg_.proof, (IBesuLightClientMsgs.MembershipProof));
-        _requireTrustedConsensusState(msg_.proofHeight.revisionHeight, proof.consensusStatePreimage);
+        _requireTrustedConsensusState(
+            msg_.proofHeight.revisionHeight, proof.consensusStatePreimage, clientState.trustingPeriod
+        );
 
         bytes32 storageRoot = _verifiedStorageRoot(
             msg_.proofHeight.revisionHeight,
@@ -197,7 +205,9 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
 
         IBesuLightClientMsgs.MembershipProof memory proof =
             abi.decode(msg_.proof, (IBesuLightClientMsgs.MembershipProof));
-        _requireTrustedConsensusState(msg_.proofHeight.revisionHeight, proof.consensusStatePreimage);
+        _requireTrustedConsensusState(
+            msg_.proofHeight.revisionHeight, proof.consensusStatePreimage, clientState.trustingPeriod
+        );
 
         bytes32 storageRoot = _verifiedStorageRoot(
             msg_.proofHeight.revisionHeight,
@@ -214,7 +224,8 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
     /// @inheritdoc ILightClient
     /// @dev Only callable through the router's permissionless `submitMisbehaviour`: evidence is either already stored
     /// consensus states or headers that pass the same signature and trust checks as `updateClient`, so freezing
-    /// requires genuine validator misbehaviour. Allowed while paused, so a paused client can still be frozen.
+    /// requires genuine validator misbehaviour. The trusted state of a header may be up to `EVIDENCE_TRUSTING_PERIODS`
+    /// trusting periods old. Allowed while paused, so a paused client can still be frozen.
     function misbehaviour(bytes calldata misbehaviourMsg) external notFrozen onlyICS26Router {
         IBesuLightClientMsgs.MsgSubmitMisbehaviour memory msg_ =
             abi.decode(misbehaviourMsg, (IBesuLightClientMsgs.MsgSubmitMisbehaviour));
@@ -282,13 +293,15 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
     /// invalid validator set change.
     /// @dev Each header is first checked against its own trusted consensus state and any consensus state stored at its
     /// height, as in `updateClient`, and only then against the other header. If the first header is misbehaviour on its
-    /// own, the second header is not verified.
+    /// own, the second header is not verified. A trusted consensus state may be up to `EVIDENCE_TRUSTING_PERIODS`
+    /// trusting periods old, since the headers are never stored.
     /// @param msg_ The conflicting headers misbehaviour message.
     function _conflictingHeadersMisbehaviour(IBesuLightClientMsgs.MsgConflictingHeadersMisbehaviour memory msg_)
         private
     {
+        uint64 evidencePeriod = EVIDENCE_TRUSTING_PERIODS * clientState.trustingPeriod;
         (uint64 height1, IBesuLightClientMsgs.ConsensusState memory consensusState1, bool sameValidators1) =
-            _verifyHeader(msg_.update1);
+            _verifyHeader(msg_.update1, evidencePeriod);
         if (_freezeOnConflict(
                 msg_.update1.trustedHeight.revisionHeight,
                 msg_.update1.consensusStatePreimage,
@@ -303,7 +316,7 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
         }
 
         (uint64 height2, IBesuLightClientMsgs.ConsensusState memory consensusState2, bool sameValidators2) =
-            _verifyHeader(msg_.update2);
+            _verifyHeader(msg_.update2, evidencePeriod);
         if (_freezeOnConflict(
                 msg_.update2.trustedHeight.revisionHeight,
                 msg_.update2.consensusStatePreimage,
@@ -455,10 +468,14 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
     /// deliberate: `misbehaviour` must accept validly signed headers from the future, as they can still prove
     /// misbehaviour.
     /// @param msg_ The header with its trusted height and trusted consensus state preimage.
+    /// @param period The maximum age in seconds of the trusted consensus state.
     /// @return height The header height.
     /// @return consensusState The consensus state derived from the header.
     /// @return sameValidators Whether the trusted and header validator sets are identical.
-    function _verifyHeader(IBesuLightClientMsgs.MsgUpdateClient memory msg_)
+    function _verifyHeader(
+        IBesuLightClientMsgs.MsgUpdateClient memory msg_,
+        uint64 period
+    )
         private
         view
         returns (uint64 height, IBesuLightClientMsgs.ConsensusState memory consensusState, bool sameValidators)
@@ -478,7 +495,7 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
             InvalidTrustedHeight(msg_.trustedHeight.revisionHeight, header.height)
         );
 
-        _requireTrustedConsensusState(msg_.trustedHeight.revisionHeight, msg_.consensusStatePreimage);
+        _requireTrustedConsensusState(msg_.trustedHeight.revisionHeight, msg_.consensusStatePreimage, period);
 
         address[] memory signers = _recoverSigners(keccak256(msg_.headerRlp), msg_.commitSeals);
         address[] memory trustedValidators = msg_.consensusStatePreimage.validators;
@@ -649,20 +666,23 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
         }
     }
 
-    /// @notice Reverts unless the given consensus state matches the stored hash and is within the trusting period.
+    /// @notice Reverts unless the given consensus state matches the stored hash and is younger than `period`.
     /// @param revisionHeight The consensus state revision height.
     /// @param preimage The consensus state preimage to check.
+    /// @param period The maximum age in seconds: the trusting period, or the longer evidence period for misbehaviour
+    /// headers.
     function _requireTrustedConsensusState(
         uint64 revisionHeight,
-        IBesuLightClientMsgs.ConsensusState memory preimage
+        IBesuLightClientMsgs.ConsensusState memory preimage,
+        uint64 period
     )
         private
         view
     {
         _requireStoredConsensusState(revisionHeight, preimage);
         require(
-            uint256(preimage.timestamp) + clientState.trustingPeriod > block.timestamp,
-            ConsensusStateExpired(preimage.timestamp, block.timestamp, clientState.trustingPeriod)
+            uint256(preimage.timestamp) + period > block.timestamp,
+            ConsensusStateExpired(preimage.timestamp, block.timestamp, period)
         );
     }
 
