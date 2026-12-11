@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# ML-DSA-65 benchmark proof of concept (bench/mldsa only, never main).
+# Builds the operator and the ML-DSA-65 + Keccak update-client program, executes the fixture
+# locally (cycles, prover gas), then sends ONE groth16 prove request to the private cluster and
+# records its request ID, explorer link and time to proof. Results are uploaded as an artifact.
+
+name: bench-mldsa
+
+on:
+  push:
+    branches: [bench/mldsa]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  SP1_VERSION: "6.9.0"
+  BENCH_DIR: ibc-solidity/programs/benchmarks/mldsa-steps1-2
+
+jobs:
+  cluster-poc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the prover key is available
+        env:
+          NETWORK_PRIVATE_KEY: ${{ secrets.SP1_PRIVATE_KEY }}
+        run: |
+          if [ -z "$NETWORK_PRIVATE_KEY" ]; then
+            echo "::error::secrets.SP1_PRIVATE_KEY is not available to this workflow"
+            exit 1
+          fi
+          echo "prover key is set"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c # stable
+        with:
+          toolchain: stable
+
+      - name: Setup Protoc
+        uses: taiki-e/install-action@312abea5c48d4b2c63c1b730153f73b8c69e1123 # protoc
+
+      - name: Install SP1 toolchain
+        uses: nick-invision/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3.0.2
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 5
+          command: |
+            curl -L https://sp1.succinct.xyz | bash
+            ~/.sp1/bin/sp1up --version ${{ env.SP1_VERSION }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build the ML-DSA-65 + Keccak update-client program
+        run: |
+          mkdir -p "$BENCH_DIR/elfs"
+          cd ibc-solidity/programs/sp1-programs
+          ~/.sp1/bin/cargo-prove prove build -p sp1-ics07-tendermint-update-client \
+            --features mldsa65-keccak-precompile \
+            --elf-name sp1-ics07-tendermint-update-client-mldsa65-keccak \
+            --output-directory "$GITHUB_WORKSPACE/$BENCH_DIR/elfs" --locked
+
+      - name: Build the operator
+        run: cargo build --release --locked -p sp1-ics07-tendermint-operator
+
+      - name: Execute locally, then send one prove request to the private cluster
+        env:
+          NETWORK_PRIVATE_KEY: ${{ secrets.SP1_PRIVATE_KEY }}
+          RUST_LOG: info
+        run: |
+          cd "$BENCH_DIR"
+          "$GITHUB_WORKSPACE/target/release/operator" bench update-client \
+            --private-cluster -p groth16 --requests 1 --interval 90 --proof-timeout 3600 \
+            --run elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak=fixtures/mldsa65-15-same.json \
+            --out-dir ci-results --name ci-poc-uc-mldsa65-keccak-15
+          echo "## Local execute" >> "$GITHUB_STEP_SUMMARY"
+          cat ci-results/ci-poc-uc-mldsa65-keccak-15.execute.csv >> "$GITHUB_STEP_SUMMARY"
+          echo "## Prove request" >> "$GITHUB_STEP_SUMMARY"
+          cat ci-results/ci-poc-uc-mldsa65-keccak-15.prove.csv >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bench-mldsa-results
+          path: ${{ env.BENCH_DIR }}/ci-results/
+          if-no-files-found: warn
+          retention-days: 30
