@@ -2,8 +2,10 @@
 #
 # ML-DSA-65 benchmark proof of concept (bench/mldsa only, never main).
 # Builds the operator and the ML-DSA-65 + Keccak update-client program, executes the fixture
-# locally (cycles, prover gas), then sends ONE groth16 prove request to the private cluster and
-# records its request ID, explorer link and time to proof. Results are uploaded as an artifact.
+# locally (cycles, prover gas), then sends ONE groth16 prove request to the private cluster
+# (one-at-a-time code path), records its request ID, explorer link, time to proof and the
+# network's own gas / cycles / timestamps, and looks the request up again with
+# operator bench lookup. Results are uploaded as an artifact.
 
 name: bench-mldsa
 
@@ -79,13 +81,29 @@ jobs:
         run: |
           cd "$BENCH_DIR"
           "$GITHUB_WORKSPACE/target/release/operator" bench update-client \
-            --private-cluster -p groth16 --requests 1 --interval 90 --proof-timeout 3600 \
+            --private-cluster -p groth16 --requests 1 --gap 10 --proof-timeout 3600 \
             --run elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak=fixtures/mldsa65-15-same.json \
             --out-dir ci-results --name ci-poc-uc-mldsa65-keccak-15
           echo "## Local execute" >> "$GITHUB_STEP_SUMMARY"
           cat ci-results/ci-poc-uc-mldsa65-keccak-15.execute.csv >> "$GITHUB_STEP_SUMMARY"
           echo "## Prove request" >> "$GITHUB_STEP_SUMMARY"
           cat ci-results/ci-poc-uc-mldsa65-keccak-15.prove.csv >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Look the request up on the network (read-only)
+        env:
+          NETWORK_PRIVATE_KEY: ${{ secrets.SP1_PRIVATE_KEY }}
+        run: |
+          cd "$BENCH_DIR"
+          id=$(jq -r '.[0].request_id // empty' ci-results/ci-poc-uc-mldsa65-keccak-15.prove.json)
+          if [ -z "$id" ]; then
+            echo "::error::no request id in the prove results"
+            exit 1
+          fi
+          "$GITHUB_WORKSPACE/target/release/operator" bench lookup "$id" --private-cluster \
+            > ci-results/ci-poc-lookup.json
+          cat ci-results/ci-poc-lookup.json
+          echo "## Network lookup" >> "$GITHUB_STEP_SUMMARY"
+          { echo '```json'; cat ci-results/ci-poc-lookup.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
         if: always()

@@ -2,23 +2,25 @@
 # Cluster benchmark runs for ML-DSA-65 vs Ed25519 (bench/mldsa-steps1-2).
 #
 #   ./run-cluster.sh --smoke     ONE groth16 request per scheme, update-client, 15 signatures
-#                                (checks the cluster path; ~3 min of submissions + proof time)
+#                                (checks the cluster path; 3 requests, ~4 min)
 #   ./run-cluster.sh             the 4 runs, one after another, into results/:
 #                                  cluster-uc-15     update-client,                15 sigs
 #                                  cluster-uc-174    update-client,               174 sigs
 #                                  cluster-ucm1-15   uc-and-membership 1 packet,   15 sigs
 #                                  cluster-ucm1-174  uc-and-membership 1 packet,  174 sigs
 #                                each: Ed25519, ML-DSA-65 + Keccak, ML-DSA-65 raw; same
-#                                validator set; 10 requests per scheme, one request every 90 s
-#                                (round-robin over the schemes), groth16, --private-cluster.
+#                                validator set; 10 requests per scheme, groth16, --private-cluster.
+#                                Requests are strictly one at a time: send, wait for the proof,
+#                                pause GAP seconds (default 10), send the next; round-robin
+#                                Ed25519 -> ML-DSA-65 + Keccak -> ML-DSA-65 raw.
 #
 # Test modes (send nothing to the network, need no key):
 #   --execute-only   run every command with --execute-only instead of --private-cluster
 #   --mock           run every command with SP1_PROVER=mock (no --private-cluster);
-#                    REQUESTS and INTERVAL default to 1 and 2 in this mode
-# Other options: --force overwrites existing results; OUT_DIR, REQUESTS, INTERVAL, OPERATOR
-# override the output directory, requests per scheme, seconds between requests and the
-# operator binary.
+#                    REQUESTS and GAP default to 1 and 1 in this mode
+# Other options: --force overwrites existing results; OUT_DIR, REQUESTS, GAP, OPERATOR
+# override the output directory, requests per scheme, seconds between one proof and the next
+# request, and the operator binary.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -38,8 +40,8 @@ OP="${OPERATOR:-$HERE/../../../../target/release/operator}"
 E="$HERE/elfs"
 F="$HERE/fixtures"
 OUT="${OUT_DIR:-$HERE/results}"
-if [[ $MODE == mock ]]; then REQUESTS="${REQUESTS:-1}"; INTERVAL="${INTERVAL:-2}"
-else REQUESTS="${REQUESTS:-10}"; INTERVAL="${INTERVAL:-90}"; fi
+if [[ $MODE == mock ]]; then REQUESTS="${REQUESTS:-1}"; GAP="${GAP:-1}"
+else REQUESTS="${REQUESTS:-10}"; GAP="${GAP:-10}"; fi
 [[ $SMOKE == 1 ]] && REQUESTS=1
 
 # name | operator subcommand | extra flags | ELF base name | signatures
@@ -73,12 +75,31 @@ for run in "${RUNS[@]}"; do
 done
 
 # ---- expected duration -------------------------------------------------------------------
-per_run=$(( (${#SCHEMES[@]} * REQUESTS - 1) * INTERVAL ))
-echo "mode: $MODE$([[ $SMOKE == 1 ]] && echo ' (smoke)'), ${#RUNS[@]} run(s), ${#SCHEMES[@]} schemes x $REQUESTS request(s), one every ${INTERVAL}s, groth16"
+# Requests are sequential, so a run takes (requests x (proof time + submit + GAP)). Proof time
+# per request is estimated from the measured prover gas: the PoC (55.5M gas, ML-DSA-65 + Keccak,
+# 15 sigs) took 68 s from submit to proof, so ~40 s + ~0.5 s per million gas is used here.
+# This is a rough guess for planning, not a measurement of the other configurations.
+# name -> estimated seconds per request for (Ed25519, ML-DSA+Keccak, ML-DSA raw)
+est() {
+  case "$1" in
+    *uc-15|*smoke-uc-15)  echo "45 70 75" ;;
+    *uc-174)              echo "52 150 230" ;;
+    *ucm1-15)             echo "45 70 75" ;;
+    *ucm1-174)            echo "52 150 230" ;;
+  esac
+}
+total=0
+echo "mode: $MODE$([[ $SMOKE == 1 ]] && echo ' (smoke)'), ${#RUNS[@]} run(s), ${#SCHEMES[@]} schemes x $REQUESTS request(s), one at a time, ${GAP}s gap, groth16"
 if [[ $MODE != execute ]]; then
-  echo "expected: ~$(( (per_run + 59) / 60 )) min of submissions per run, then waiting for the last proofs;"
-  echo "          total ~$(( (${#RUNS[@]} * per_run + 59) / 60 )) min + proof time of the last requests of each run"
-  echo "          (each run starts with a local execute of its 3 configurations, ~10-60 s)"
+  for run in "${RUNS[@]}"; do
+    IFS='|' read -r name _ _ _ _ <<<"$run"
+    secs=0
+    for t in $(est "$name"); do secs=$(( secs + REQUESTS * (t + GAP) )); done
+    [[ $MODE == mock ]] && secs=$(( ${#SCHEMES[@]} * REQUESTS * (5 + GAP) ))
+    total=$(( total + secs ))
+    echo "  $name: ~$(( (secs + 59) / 60 )) min"
+  done
+  echo "expected total: ~$(( (total + 59) / 60 )) min (estimate; proof times on the cluster vary)"
 fi
 echo "results: $OUT"
 
@@ -86,7 +107,7 @@ echo "results: $OUT"
 mkdir -p "$OUT"
 for run in "${RUNS[@]}"; do
   IFS='|' read -r name cmd extra elf sigs <<<"$run"
-  args=(bench "$cmd" -p groth16 --requests "$REQUESTS" --interval "$INTERVAL" --out-dir "$OUT" --name "$name")
+  args=(bench "$cmd" -p groth16 --requests "$REQUESTS" --gap "$GAP" --out-dir "$OUT" --name "$name")
   # shellcheck disable=SC2206
   [[ -n $extra ]] && args+=($extra)
   for s in "${SCHEMES[@]}"; do

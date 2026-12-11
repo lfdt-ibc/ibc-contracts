@@ -23,7 +23,6 @@ use std::{
 
 use alloy::sol_types::SolValue;
 use anyhow::{anyhow, ensure, Context, Result};
-use futures::{stream::FuturesUnordered, StreamExt};
 use ibc_eureka_solidity_types::msgs::{
     IICS07TendermintMsgs::{ClientState, ConsensusState as SolConsensusState, TrustThreshold},
     IUpdateClientAndMembershipMsgs::UcAndMembershipOutput,
@@ -110,6 +109,8 @@ struct ProveRecord {
     explorer_url: Option<String>,
     submitted_at: String,
     submit_seconds: f64,
+    /// When we saw the proof (or the failure), client clock.
+    completed_at: Option<String>,
     time_to_proof_seconds: Option<f64>,
     stdin_bytes: usize,
     status: String,
@@ -444,7 +445,7 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
         return Ok(());
     }
 
-    // 2. Prove: N requests per configuration, one every interval, round-robin over configs.
+    // 2. Prove: strictly one request at a time, round-robin over configs (in --run order).
     let sp1_prover = if args.private_cluster {
         Sp1Prover::Network(
             ProverClient::builder()
@@ -494,9 +495,11 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
     let schedule: Vec<(usize, usize)> = (0..args.requests)
         .flat_map(|k| (0..configs.len()).map(move |c| (c, k)))
         .collect();
-    let start = tokio::time::Instant::now();
+    let network = match &sp1_prover {
+        Sp1Prover::Network(np, _) => Some(np),
+        _ => None,
+    };
     let mut records: Vec<ProveRecord> = vec![];
-    let mut pending = FuturesUnordered::new();
     let flush = |records: &Vec<ProveRecord>| -> Result<()> {
         std::fs::write(
             prefix.with_extension("prove.json"),
@@ -505,18 +508,11 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
         write_csv(&prefix.with_extension("prove.csv"), records)
     };
 
+    // Send a request, wait until it is fulfilled, fails or times out, record it, pause --gap
+    // seconds, then send the next: no two of our requests are ever on the cluster at once.
     for (slot, (ci, k)) in schedule.iter().copied().enumerate() {
-        let deadline = start + Duration::from_secs(args.interval) * u32::try_from(slot)?;
-        loop {
-            tokio::select! {
-                Some(done) = pending.next(), if !pending.is_empty() => {
-                    let done: ProveRecord = done;
-                    tracing::info!("{} #{}: {}", done.config, done.index, done.status);
-                    if let Some(r) = records.iter_mut().find(|r| r.config == done.config && r.index == done.index) { *r = done; }
-                    flush(&records)?;
-                }
-                () = tokio::time::sleep_until(deadline) => break,
-            }
+        if slot > 0 && args.gap > 0 {
+            tokio::time::sleep(Duration::from_secs(args.gap)).await;
         }
         let c = &configs[ci];
         let submitted = SystemTime::now();
@@ -533,6 +529,7 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
             explorer_url: None,
             submitted_at: rfc3339(submitted),
             submit_seconds: t0.elapsed().as_secs_f64(),
+            completed_at: None,
             time_to_proof_seconds: None,
             stdin_bytes: c.stdin_bytes,
             status: "submitted".into(),
@@ -550,50 +547,34 @@ pub async fn run(program: Program, args: BenchArgs) -> Result<()> {
                     rec.request_id,
                     rec.explorer_url
                 );
-                let base = rec.clone();
-                let prover = &provers[ci];
-                let stdin = c.stdin.clone();
-                let network = match &sp1_prover {
-                    Sp1Prover::Network(np, _) => Some(np),
-                    _ => None,
-                };
-                pending.push(async move {
-                    let mut r = base;
-                    let res = match (prover, id) {
-                        (AnyProver::Uc(p), Some(id)) => p.wait(id, timeout).await.map(|_| ()),
-                        (AnyProver::Ucm(p), Some(id)) => p.wait(id, timeout).await.map(|_| ()),
-                        (AnyProver::Uc(p), None) => {
-                            p.prove(stdin).await;
-                            Ok(())
-                        }
-                        (AnyProver::Ucm(p), None) => {
-                            p.prove(stdin).await;
-                            Ok(())
-                        }
-                    };
-                    r.time_to_proof_seconds = Some(t0.elapsed().as_secs_f64());
-                    if let (Some(np), Some(id)) = (network, id) {
-                        r.network = network_stats(np, id).await;
+                records.push(rec.clone());
+                flush(&records)?;
+                records.pop();
+                let res = match (&provers[ci], id) {
+                    (AnyProver::Uc(p), Some(id)) => p.wait(id, timeout).await.map(|_| ()),
+                    (AnyProver::Ucm(p), Some(id)) => p.wait(id, timeout).await.map(|_| ()),
+                    (AnyProver::Uc(p), None) => {
+                        p.prove(c.stdin.clone()).await;
+                        Ok(())
                     }
-                    r.status = match res {
-                        Ok(()) => "fulfilled".into(),
-                        Err(e) => format!("failed: {e}"),
-                    };
-                    r
-                });
+                    (AnyProver::Ucm(p), None) => {
+                        p.prove(c.stdin.clone()).await;
+                        Ok(())
+                    }
+                };
+                rec.time_to_proof_seconds = Some(t0.elapsed().as_secs_f64());
+                rec.completed_at = Some(rfc3339(SystemTime::now()));
+                rec.status = match res {
+                    Ok(()) => "fulfilled".into(),
+                    Err(e) => format!("failed: {e}"),
+                };
+                if let (Some(np), Some(id)) = (network, id) {
+                    rec.network = network_stats(np, id).await;
+                }
             }
         }
+        tracing::info!("{} #{k}: {}", rec.config, rec.status);
         records.push(rec);
-        flush(&records)?;
-    }
-    while let Some(done) = pending.next().await {
-        tracing::info!("{} #{}: {}", done.config, done.index, done.status);
-        if let Some(r) = records
-            .iter_mut()
-            .find(|r| r.config == done.config && r.index == done.index)
-        {
-            *r = done;
-        }
         flush(&records)?;
     }
     println!(

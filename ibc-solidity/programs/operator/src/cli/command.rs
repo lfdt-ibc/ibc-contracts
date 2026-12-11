@@ -348,12 +348,13 @@ pub mod bench {
         /// Only execute locally; send no prove requests.
         #[clap(long)]
         pub execute_only: bool,
-        /// Prove requests per configuration.
+        /// Prove requests per configuration (sent round-robin over the --run configurations).
         #[clap(long, default_value_t = 10)]
         pub requests: usize,
-        /// Seconds between two prove requests (over all configurations).
-        #[clap(long, default_value_t = 90)]
-        pub interval: u64,
+        /// Seconds to pause after one request's proof (or failure) before sending the next.
+        /// Requests are strictly sequential: never two on the cluster at once.
+        #[clap(long, default_value_t = 10)]
+        pub gap: u64,
         /// Seconds to wait for one proof before recording it as failed.
         #[clap(long, default_value_t = 3600)]
         pub proof_timeout: u64,

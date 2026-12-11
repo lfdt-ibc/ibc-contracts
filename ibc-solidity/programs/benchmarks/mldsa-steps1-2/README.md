@@ -61,7 +61,7 @@ python3 summarize.py .                                      # -> results/results
 
 ## Cluster runs
 
-`run-cluster.sh` runs the four planned cluster runs one after another, each with Ed25519, ML-DSA-65 + Keccak and ML-DSA-65 raw on the same validator set, 10 groth16 requests per scheme, one request every 90 s (round-robin), `--private-cluster`:
+`run-cluster.sh` runs the four planned cluster runs one after another, each with Ed25519, ML-DSA-65 + Keccak and ML-DSA-65 raw on the same validator set, 10 groth16 requests per scheme, `--private-cluster`. Requests are strictly one at a time: `operator bench` sends a request, waits until its proof is fulfilled (or it fails or times out), pauses `--gap` seconds (default 10), then sends the next, round-robin over the `--run` configurations (Ed25519 -> ML-DSA-65 + Keccak -> ML-DSA-65 raw). No two of our requests are on the cluster at once.
 
 | name | program | signatures |
 |---|---|---:|
@@ -79,9 +79,9 @@ export NETWORK_PRIVATE_KEY=0x...                            # requester key allo
 ./run-cluster.sh                                            # the 4 runs -> results/cluster-*.{execute,prove}.{csv,json}
 ```
 
-Before sending anything the script checks that the operator binary, the six ELFs and the fixtures exist and that `NETWORK_PRIVATE_KEY` is exported (a `.env` file is not checked), refuses to overwrite earlier `prove.csv` files without `--force`, and prints the expected duration: about 44 min of submissions per run (30 requests, 90 s apart) plus the time the last proofs take, so roughly 3 h for all four; the smoke run submits for 3 min. `--execute-only` and `--mock` (SP1 mock prover) run the same commands without touching the network. `OUT_DIR`, `REQUESTS`, `INTERVAL` and `OPERATOR` override the defaults.
+Before sending anything the script checks that the operator binary, the six ELFs and the fixtures exist and that `NETWORK_PRIVATE_KEY` is exported (a `.env` file is not checked), refuses to overwrite earlier `prove.csv` files without `--force`, and prints an estimated duration. Because requests are sequential, a run takes the sum of its proof times plus the gaps. The estimate assumes about 40 s + 0.5 s per million prover gas per request, from the one measured PoC (55.5M gas, 68 s): roughly 37 min for each 15-signature run and 77 min for each 174-signature run, about 3.8 h for all four, and 4 min for `--smoke`. Treat these as planning numbers only. `--execute-only` and `--mock` (SP1 mock prover) run the same commands without touching the network. `OUT_DIR`, `REQUESTS`, `GAP` and `OPERATOR` override the defaults.
 
-Each run writes `<name>.execute.{csv,json}` from a local execute first, then `<name>.prove.{csv,json}` with every request's ID, explorer link, submit time, time to proof, proof type and stdin size; the file is rewritten after every event, so a partial run keeps its data.
+Each run writes `<name>.execute.{csv,json}` from a local execute first, then `<name>.prove.{csv,json}` with every request's ID, explorer link, submit time, completion time, time to proof, proof type and stdin size; the file is rewritten after every event, so a partial run keeps its data.
 
 After each proof, the operator asks the network for the request's details (`get_proof_request`) and adds `network_gas_used`, `network_gas_limit`, `network_cycles`, `created_at`, `fulfilled_at`, `network_seconds` (fulfilled_at - created_at, whole seconds), `fulfillment_status` and `execution_status`; if the lookup fails the columns stay empty and `lookup_error` says why. `time_to_proof_seconds` is still the client-side time from submit to proof.
 
