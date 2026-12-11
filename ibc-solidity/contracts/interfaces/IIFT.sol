@@ -8,6 +8,8 @@ import { IICS27GMP } from "./IICS27GMP.sol";
 
 /// @title IFT Interface
 /// @notice Interface for Interchain Fungible Token contracts
+/// @dev Amounts are base units and are minted one to one on the counterparty chain, without scaling, so paired tokens
+/// must use the same number of decimals on every chain.
 interface IIFT {
     /// @notice Emitted when a new IBC bridge is registered
     /// @param clientId The IBC client identifier on the local chain
