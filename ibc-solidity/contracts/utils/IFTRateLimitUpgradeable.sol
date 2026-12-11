@@ -19,6 +19,7 @@ abstract contract IFTRateLimitUpgradeable is IIFTRateLimit {
     /// @dev It's implemented on a custom ERC-7201 namespace to reduce the risk of storage collisions when using with
     /// upgradeable contracts.
     /// @param _bucket The limiter, keyed by direction
+    /// @custom:storage-location erc7201:ibc.storage.IFTRateLimit
     struct IFTRateLimitStorage {
         RateLimiter.RefillingBucket _bucket;
     }
