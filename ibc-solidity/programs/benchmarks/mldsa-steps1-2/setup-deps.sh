@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# Fetches the two patched dependencies of the ML-DSA-65 benchmark into ./deps (gitignored) and
-# applies the committed patches. [patch.crates-io] in the repo root Cargo.toml and in
+# Fetches the patched dependencies of the ML-DSA-65 benchmark into ./deps (gitignored) and applies
+# the committed patches. [patch.crates-io] in the repo root Cargo.toml and in
 # ibc-solidity/programs/sp1-programs/Cargo.toml points at these directories, so run this before
-# any cargo command in those workspaces (build-programs.sh and run-cluster.sh call it).
+# any cargo command in those workspaces (build-programs.sh, run-cluster.sh and the workflow do).
 #
-#   deps/tendermint-rs          cometbft/tendermint-rs at a2aa5bff (the revision ibc-contracts
-#                               used before) + patches/tendermint-rs-mldsa65.patch
-#   deps/libcrux-sha3-0.0.13    libcrux-sha3 0.0.13 from crates.io (sha256-checked)
-#                               + patches/libcrux-sha3-0.0.13-sp1-keccak.patch
+#   deps/tendermint-rs   cometbft/tendermint-rs PR #1533 (zmanian, "verify ML-DSA-65 validator
+#                        signatures", includes #1532) at its head commit, plus
+#                        patches/tendermint-rs-pr1533-compat.patch: crate versions 0.41.0 -> 0.40.4
+#                        and prost 0.14 -> 0.13, so it slots into ibc-contracts' 0.40 / prost 0.13
+#                        dependency graph (ibc-rs 0.57, ibc-proto 0.51).
+#   deps/keccak-0.2.3    keccak 0.2.3 from crates.io (sha256-checked) plus
+#                        patches/keccak-0.2.3-sp1-keccak.patch: an sp1-precompile feature that routes
+#                        keccak-f[1600] through SP1's KECCAK_PERMUTE syscall. RustCrypto ml-dsa's
+#                        SHAKE (shake 0.1 -> keccak 0.2) uses it in the mldsa65-keccak-precompile build.
 #
-# Idempotent: a dependency is re-created only if its stamp (revision + patch hash) changed or
-# its tree no longer matches the patch.
+# Idempotent: a dependency is re-created only if its stamp (revision + patch hash) changed or its
+# tree no longer matches the patch.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEPS="$HERE/deps"
@@ -18,13 +23,13 @@ PATCHES="$HERE/patches"
 mkdir -p "$DEPS"
 
 TM_REPO="https://github.com/cometbft/tendermint-rs.git"
-TM_REV="a2aa5bffcb2a2b62f775ba0c150819ff3341f881"
-TM_PATCH="$PATCHES/tendermint-rs-mldsa65.patch"
+TM_REV="a488fa5c075563af0d679825b099d9b2d5cb7c6f"   # PR #1533 head (zmanian:zaki/mldsa65-verify)
+TM_PATCH="$PATCHES/tendermint-rs-pr1533-compat.patch"
 
-LC_VERSION="0.0.13"
-LC_URL="https://static.crates.io/crates/libcrux-sha3/libcrux-sha3-$LC_VERSION.crate"
-LC_SHA256="820f37a6e9c7ced5eeb3e8b48217ec0a23a950ca0ffadecfa0e55c837af36734"
-LC_PATCH="$PATCHES/libcrux-sha3-$LC_VERSION-sp1-keccak.patch"
+KC_VERSION="0.2.3"
+KC_URL="https://static.crates.io/crates/keccak/keccak-$KC_VERSION.crate"
+KC_SHA256="6e02f1e37c90b7e3bbc99980de74d43c7e4c926069ab6265c66237d9b1e90fa8"
+KC_PATCH="$PATCHES/keccak-$KC_VERSION-sp1-keccak.patch"
 
 hash() { sha256sum "$1" | cut -d' ' -f1; }
 
@@ -46,24 +51,27 @@ else
   echo "$tm_stamp" > "$tm/.bench-stamp"
 fi
 
-# ---- libcrux-sha3 -------------------------------------------------------------------------
-lc="$DEPS/libcrux-sha3-$LC_VERSION"
-lc_stamp="$LC_SHA256 $(hash "$LC_PATCH")"
-if [[ -f $lc/.bench-stamp && $(cat "$lc/.bench-stamp") == "$lc_stamp" ]] \
-  && (cd "$lc" && patch -p1 -R --dry-run -s -f < "$LC_PATCH" >/dev/null 2>&1); then
-  echo "deps/libcrux-sha3-$LC_VERSION: up to date"
+# ---- keccak -------------------------------------------------------------------------------
+kc="$DEPS/keccak-$KC_VERSION"
+kc_stamp="$KC_SHA256 $(hash "$KC_PATCH")"
+if [[ -f $kc/.bench-stamp && $(cat "$kc/.bench-stamp") == "$kc_stamp" ]] \
+  && (cd "$kc" && patch -p1 -R --dry-run -s -f < "$KC_PATCH" >/dev/null 2>&1); then
+  echo "deps/keccak-$KC_VERSION: up to date"
 else
-  echo "deps/libcrux-sha3-$LC_VERSION: downloading from crates.io and applying $(basename "$LC_PATCH")"
+  echo "deps/keccak-$KC_VERSION: downloading from crates.io and applying $(basename "$KC_PATCH")"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
-  curl -fsSL --retry 3 -o "$tmp/crate.tar.gz" "$LC_URL"
+  curl -fsSL --retry 3 -o "$tmp/crate.tar.gz" "$KC_URL"
   got="$(hash "$tmp/crate.tar.gz")"
-  [[ $got == "$LC_SHA256" ]] || { echo "error: libcrux-sha3 checksum mismatch: $got" >&2; exit 1; }
+  [[ $got == "$KC_SHA256" ]] || { echo "error: keccak checksum mismatch: $got" >&2; exit 1; }
   mkdir "$tmp/x"
   tar -xzf "$tmp/crate.tar.gz" -C "$tmp/x"
-  rm -rf "$lc"
-  mv "$tmp/x/libcrux-sha3-$LC_VERSION" "$lc"
-  rm -f "$lc/.cargo_vcs_info.json" "$lc/Cargo.toml.orig"
-  (cd "$lc" && patch -p1 -s < "$LC_PATCH")
-  echo "$lc_stamp" > "$lc/.bench-stamp"
+  rm -rf "$kc"
+  mv "$tmp/x/keccak-$KC_VERSION" "$kc"
+  rm -f "$kc/.cargo_vcs_info.json" "$kc/Cargo.toml.orig"
+  (cd "$kc" && patch -p1 -s < "$KC_PATCH")
+  echo "$kc_stamp" > "$kc/.bench-stamp"
 fi
+
+# Remove dependencies of earlier versions of this script.
+rm -rf "$DEPS/libcrux-sha3-0.0.13"

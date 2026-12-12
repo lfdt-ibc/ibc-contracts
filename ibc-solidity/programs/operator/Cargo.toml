@@ -28,7 +28,7 @@ tendermint-light-client-verifier = { workspace = true, features = ["rust-crypto"
 # operator bench: fixtures with Ed25519 / ML-DSA-65 keys
 tendermint        = { workspace = true, features = ["rust-crypto", "mldsa65", "std"] }
 ed25519-consensus = { version = "2", default-features = false, features = ["std"] }
-libcrux-ml-dsa    = { version = "0.0.13", default-features = false, features = ["mldsa65"] }
+ml-dsa            = { version = "=0.1.2", default-features = false, features = ["alloc"] }
 sha2              = { workspace = true }
 
 ibc-client-tendermint-types = { workspace = true }

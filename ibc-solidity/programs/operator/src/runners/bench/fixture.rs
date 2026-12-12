@@ -223,8 +223,8 @@ fn h32(tag: &str) -> Hash {
 pub enum Signer {
     /// Ed25519 signing key.
     Ed25519(ed25519_consensus::SigningKey),
-    /// ML-DSA-65 key pair.
-    MlDsa65(Box<libcrux_ml_dsa::ml_dsa_65::MLDSA65KeyPair>),
+    /// ML-DSA-65 key pair (RustCrypto ml-dsa, the library tendermint-rs PR #1533 verifies with).
+    MlDsa65(Box<ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>>),
 }
 
 impl Signer {
@@ -237,12 +237,9 @@ impl Signer {
                 i,
             ))),
             // FIPS 204 ML-DSA.KeyGen_internal(xi), the same as CometBFT's GenPrivKeyFromSeed.
-            Scheme::MlDsa65 => Self::MlDsa65(Box::new(
-                libcrux_ml_dsa::ml_dsa_65::portable::generate_key_pair(seed(
-                    &format!("{tag}-mldsa65"),
-                    i,
-                )),
-            )),
+            Scheme::MlDsa65 => {
+                Self::MlDsa65(Box::new(mldsa65_key(seed(&format!("{tag}-mldsa65"), i))))
+            }
         }
     }
 
@@ -251,9 +248,8 @@ impl Signer {
     pub fn public_key(&self) -> PublicKey {
         match self {
             Self::Ed25519(k) => PublicKey::from(k.verification_key()),
-            Self::MlDsa65(k) => {
-                PublicKey::from_raw_mldsa65(k.verification_key.as_ref()).expect("1952 bytes")
-            }
+            Self::MlDsa65(k) => PublicKey::from_raw_mldsa65(k.verifying_key().encode().as_slice())
+                .expect("1952 bytes"),
         }
     }
 
@@ -266,13 +262,24 @@ impl Signer {
         match self {
             Self::Ed25519(k) => k.sign(msg).into(),
             Self::MlDsa65(k) => {
-                let sig =
-                    libcrux_ml_dsa::ml_dsa_65::portable::sign(&k.signing_key, msg, b"", [0u8; 32])
-                        .expect("ML-DSA-65 signing");
-                Signature::try_from(&sig.as_ref()[..]).expect("3309 bytes")
+                let sig = mldsa65_sign(k, msg);
+                Signature::try_from(sig.as_slice()).expect("3309 bytes")
             }
         }
     }
+}
+
+/// ML-DSA-65 key from a 32-byte seed (FIPS 204 \`ML-DSA.KeyGen_internal\`).
+fn mldsa65_key(xi: [u8; 32]) -> ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65> {
+    ml_dsa::ExpandedSigningKey::<ml_dsa::MlDsa65>::from_seed(&xi.into())
+}
+
+/// Deterministic pure ML-DSA-65 signature with an empty context (CometBFT's \`PrivKey.Sign\`).
+fn mldsa65_sign(k: &ml_dsa::ExpandedSigningKey<ml_dsa::MlDsa65>, msg: &[u8]) -> Vec<u8> {
+    k.sign_deterministic(msg, b"")
+        .expect("ML-DSA-65 signing")
+        .encode()
+        .to_vec()
 }
 
 struct Validator {
@@ -685,9 +692,9 @@ impl tendermint::crypto::signature::Verifier for ThreadCountingVerifier {
 
 #[cfg(test)]
 mod tests {
-    use super::seed;
+    use super::{mldsa65_key, mldsa65_sign, seed};
 
-    /// libcrux-ml-dsa key generation and deterministic signing give byte-identical keys and
+    /// RustCrypto ml-dsa key generation and deterministic signing give byte-identical keys and
     /// signatures to CometBFT's crypto/mldsa65 (circl), for the step-0 vectors that CometBFT
     /// produced (seed i = SHA256("mldsa65" || be64(i)), messages are vote sign-bytes).
     #[test]
@@ -707,21 +714,15 @@ mod tests {
             "/../benchmarks/mldsa-steps1-2/vectors/vectors.json"
         );
         let f: F = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        for (i, v) in f.ml_dsa_65.iter().enumerate().take(20) {
-            let kp = libcrux_ml_dsa::ml_dsa_65::portable::generate_key_pair(seed("mldsa65", i));
+        for (i, v) in f.ml_dsa_65.iter().enumerate().take(174) {
+            let k = mldsa65_key(seed("mldsa65", i));
             assert_eq!(
-                hex::encode(kp.verification_key.as_ref()),
+                hex::encode(k.verifying_key().encode().as_slice()),
                 v.pub_key,
                 "key {i}"
             );
-            let sig = libcrux_ml_dsa::ml_dsa_65::portable::sign(
-                &kp.signing_key,
-                &hex::decode(&v.msg).unwrap(),
-                b"",
-                [0u8; 32],
-            )
-            .unwrap();
-            assert_eq!(hex::encode(sig.as_ref()), v.signature, "signature {i}");
+            let sig = mldsa65_sign(&k, &hex::decode(&v.msg).unwrap());
+            assert_eq!(hex::encode(sig), v.signature, "signature {i}");
         }
     }
 }

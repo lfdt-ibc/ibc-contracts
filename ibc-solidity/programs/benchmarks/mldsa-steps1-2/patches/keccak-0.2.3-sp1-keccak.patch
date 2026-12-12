@@ -1,0 +1,41 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -39,6 +39,8 @@
+ repository = "https://github.com/RustCrypto/sponges"
+ 
+ [features]
++# Bench patch: route keccak-f[1600] through the SP1 KECCAK_PERMUTE syscall on target_os = "zkvm".
++sp1-precompile = []
+ parallel = ["dep:hybrid-array"]
+ 
+ [lib]
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -229,6 +229,11 @@
+     /// If `ROUNDS` is bigger than [`F1600_ROUNDS`].
+     #[inline]
+     pub fn with_p1600<const ROUNDS: usize>(&self, f: impl FnOnce(Fn1600)) {
++        // Bench patch (mldsa-step0): use the SP1 KECCAK_PERMUTE precompile for full keccak-f[1600].
++        #[cfg(all(feature = "sp1-precompile", target_os = "zkvm"))]
++        if ROUNDS == F1600_ROUNDS {
++            return f(sp1_precompile::f1600);
++        }
+         struct Closure<const ROUNDS: usize, F: FnOnce(Fn1600)>(F);
+ 
+         impl<const ROUNDS: usize, F: FnOnce(Fn1600)> BackendClosure for Closure<ROUNDS, F> {
+@@ -241,3 +246,15 @@
+         self.with_backend(Closure::<ROUNDS, _>(f));
+     }
+ }
++
++/// Bench patch (mldsa-step0): SP1 KECCAK_PERMUTE precompile.
++#[cfg(all(feature = "sp1-precompile", target_os = "zkvm"))]
++mod sp1_precompile {
++    unsafe extern "C" {
++        fn syscall_keccak_permute(state: *mut [u64; 25]);
++    }
++    pub(crate) fn f1600(state: &mut crate::State1600) {
++        // SAFETY: state is a valid, exclusive pointer to 25 u64 lanes.
++        unsafe { syscall_keccak_permute(state) }
++    }
++}

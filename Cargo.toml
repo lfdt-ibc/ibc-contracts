@@ -224,11 +224,12 @@ solana-keccak-hasher  = { version = "2.2", default-features = false }
 solana-msg            = { version = "2.2", default-features = false }
 
 [patch.crates-io]
-# bench/mldsa: tendermint-rs a2aa5bff (the git revision used before) + ML-DSA-65 support, fetched
-# and patched by ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh (run it first).
+# bench/mldsa: cometbft/tendermint-rs PR #1533 (ML-DSA-65 verification, zmanian) at a488fa5c, with a
+# small version/prost compatibility patch, fetched and patched by
+# ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh (run it first). tendermint-rpc stays
+# on crates.io 0.40.4, whose source is identical to the a2aa5bff revision used before.
 tendermint                       = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/tendermint" }
 tendermint-proto                 = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/proto" }
 tendermint-light-client-verifier = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/light-client-verifier" }
 tendermint-config                = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/config" }
-tendermint-rpc                   = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/rpc" }
 tendermint-testgen               = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/testgen" }

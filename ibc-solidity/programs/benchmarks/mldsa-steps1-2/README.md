@@ -8,32 +8,36 @@ sent to the Succinct network. **Results: [results/results.md](results/results.md
 
 | Path | What |
 |---|---|
-| `setup-deps.sh` | fetches the two patched dependencies into `deps/` (gitignored): tendermint-rs `a2aa5bff` (the git revision ibc-contracts already used) + `patches/tendermint-rs-mldsa65.patch`, and libcrux-sha3 0.0.13 from crates.io (sha256-checked) + `patches/libcrux-sha3-0.0.13-sp1-keccak.patch`. Run it before any cargo command in the root or sp1-programs workspace; `build-programs.sh`, `run-cluster.sh` and the workflow call it. |
-| `patches/tendermint-rs-mldsa65.patch` | one commit adding ML-DSA-65 to tendermint-rs behind an `mldsa65` feature (see below); `git am` it on `a2aa5bff` to upstream or review it |
-| `patches/libcrux-sha3-0.0.13-sp1-keccak.patch` | an `sp1-precompile` feature that routes libcrux's portable keccak-f[1600] through SP1's `KECCAK_PERMUTE` syscall |
+| `setup-deps.sh` | fetches the patched dependencies into `deps/` (gitignored): cometbft/tendermint-rs PR #1533 at `a488fa5c` + `patches/tendermint-rs-pr1533-compat.patch`, and keccak 0.2.3 from crates.io (sha256-checked) + `patches/keccak-0.2.3-sp1-keccak.patch`. Run it before any cargo command in the root or sp1-programs workspace; `build-programs.sh`, `run-cluster.sh` and the workflow call it. |
+| `patches/tendermint-rs-pr1533-compat.patch` | makes PR #1533 fit ibc-contracts' dependency graph without changing its ML-DSA code (see below) |
+| `patches/keccak-0.2.3-sp1-keccak.patch` | an `sp1-precompile` feature that routes keccak 0.2's keccak-f[1600] through SP1's `KECCAK_PERMUTE` syscall; RustCrypto ml-dsa's SHAKE (`shake 0.1` -> `keccak 0.2`) uses it in the `mldsa65-keccak-precompile` builds |
 | `build-programs.sh` | builds the real `update-client` and `uc-and-membership` programs three times each into `elfs/`: default (Ed25519), `--features mldsa65` (raw), `--features mldsa65-keccak-precompile` |
 | `snapshot/` | Cosmos Hub `/validators` (height 34285856, 180 validators), fetched once |
 | `go-membership/` | builds a Cosmos SDK multistore (cosmossdk.io/store rootmulti + IAVL, 25 stores, 300k keys in `ibc`) and exports 25 real ICS23 proofs of IBC v2 packet commitments as an ABCI `store/ibc/key` query returns them |
 | `fixtures/` | the fixtures the cluster runs use + `membership.json` |
-| `vectors/vectors.json` | ML-DSA-65 keys and signatures produced by CometBFT (circl), used by the fixture generator's test that libcrux reproduces them byte for byte |
+| `vectors/vectors.json` | ML-DSA-65 keys and signatures produced by CometBFT (circl), used by the fixture generator's test that RustCrypto ml-dsa reproduces them byte for byte |
 | `run-execute.sh`, `run-cluster.sh`, `summarize.py`, `results/` | execute-only and cluster runs and their summary |
 
 Code outside this directory (same branch):
-- `Cargo.toml` and `ibc-solidity/programs/sp1-programs/Cargo.toml`: `[patch.crates-io]` points tendermint, tendermint-proto and tendermint-light-client-verifier (and, in the root, -config, -rpc, -testgen) at `deps/tendermint-rs/`; sp1-programs also patches libcrux-sha3 to `deps/libcrux-sha3-0.0.13/`. Both workspaces need `setup-deps.sh` to have run.
+- `Cargo.toml` and `ibc-solidity/programs/sp1-programs/Cargo.toml`: `[patch.crates-io]` points tendermint, tendermint-proto and tendermint-light-client-verifier (and, in the root, -config and -testgen) at `deps/tendermint-rs/`; tendermint-rpc stays on crates.io 0.40.4, whose source is identical to the `a2aa5bff` revision used before. sp1-programs also patches keccak to `deps/keccak-0.2.3/`. Both workspaces need `setup-deps.sh` to have run.
 - `update-client` and `uc-and-membership` programs: features `mldsa65` and `mldsa65-keccak-precompile`. The default build is unchanged Ed25519.
 - `packages/sp1-ics07-tendermint-prover`: `update_client_stdin` / `uc_and_membership_stdin`, and `request` / `wait` (submit without waiting).
 - `ibc-solidity/programs/operator`: `operator bench fixtures|update-client|uc-and-membership` (`src/runners/bench`).
 
-## tendermint-rs change (upstreamable)
+## tendermint-rs: PR #1533
 
-Feature `mldsa65` in `tendermint` (forwarded by `tendermint-light-client-verifier`), matching CometBFT `crypto/mldsa65`:
-- `PublicKey::MlDsa65` (1952 B); JSON `{"type":"cometbft/PubKeyMlDsa65","value":<base64>}`; proto `PublicKey.sum` field 4 `mldsa65` (added to the generated code of all protocol versions and to the proto compiler); `tendermint.crypto.PublicKey_Mldsa65` wrapper JSON.
-- Address `SHA256(pk)[:20]`; validator-set leaves via the existing SimpleValidator encoding; bech32 amino prefix `55650EA3`.
-- `Signature` accepts 64 or 3309 bytes (was 64 only).
-- Default `Verifier`: pure ML-DSA-65, empty context, libcrux-ml-dsa 0.0.13 (portable).
-- Tests: `tendermint/tests/mldsa65.rs` against vectors produced by CometBFT (validator JSON, addresses, proto bytes, validator-set hash, signatures, tampering). The existing tendermint and verifier test suites pass with and without the feature.
+ML-DSA-65 verification comes from cometbft/tendermint-rs [PR #1533](https://github.com/cometbft/tendermint-rs/pull/1533) (zmanian, `zaki/mldsa65-verify`, head `a488fa5c`, based on main `7d4a5859`; it includes #1532, the v0.38.26 proto regeneration). It adds `PublicKey::MlDsa65` behind an `mldsa65` feature and verifies pure ML-DSA-65 with an empty context using RustCrypto `ml-dsa` (0.1.2, pinned in both lockfiles).
 
-The operator's fixture code checks that libcrux key generation and deterministic signing reproduce CometBFT's (circl) keys and signatures byte for byte (`cargo test -p sp1-ics07-tendermint-operator mldsa65_keys`).
+PR #1533 does not build into ibc-contracts as a plain git dependency: its crates are 0.41.0 (ibc-rs 0.57 requires tendermint ^0.40, so a 0.41 [patch] would be ignored) and use prost 0.14 (ibc-proto 0.51 uses prost 0.13). `patches/tendermint-rs-pr1533-compat.patch` (6 files, +18/-15) changes only that:
+- crate versions 0.41.0 -> 0.40.4 in tendermint, tendermint-proto, tendermint-light-client-verifier, tendermint-config and tendermint-testgen;
+- prost 0.14.3 -> 0.13 in tendermint and tendermint-proto;
+- `google/protobuf/any.rs`: the one prost-0.14 API it uses (`DecodeError::new_unexpected_type_url`) is replaced by the prost-0.13 form tendermint-rs used before.
+
+The generated proto code from #1532 compiles unchanged against prost 0.13. The ML-DSA code of the PR is not touched.
+
+**Earlier results used a different verifier.** The cluster runs cluster-uc-15 (run 48901324101) and cluster-uc-63 (run 48909075312), the Step 0 numbers and `results/` of this directory were measured with our own tendermint-rs fork that verified with libcrux-ml-dsa 0.0.13 and a libcrux-sha3 Keccak patch, at commit `8e33b88` of this branch. Cycles and gas of the ML-DSA builds differ with PR #1533 + RustCrypto ml-dsa; rerun before comparing.
+
+The operator's fixture code now uses RustCrypto ml-dsa too (`ExpandedSigningKey::from_seed` = FIPS 204 `ML-DSA.KeyGen_internal`, `sign_deterministic(msg, b"")`), and its test checks that it reproduces all 174 CometBFT (circl) keys and signatures in `vectors/vectors.json` byte for byte (`cargo test -p sp1-ics07-tendermint-operator mldsa65_keys`). The committed fixtures regenerate byte-identically.
 
 ## Fixtures
 
