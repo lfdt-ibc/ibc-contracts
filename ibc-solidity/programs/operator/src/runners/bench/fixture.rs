@@ -704,7 +704,7 @@ mod tests {
         }
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../benchmarks/mldsa-step0/vectors/vectors.json"
+            "/../benchmarks/mldsa-steps1-2/vectors/vectors.json"
         );
         let f: F = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         for (i, v) in f.ml_dsa_65.iter().enumerate().take(20) {

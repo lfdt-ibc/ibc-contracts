@@ -6,6 +6,7 @@
 # ELFs go to ./elfs. Needs the SP1 toolchain (sp1up).
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
+"$HERE/setup-deps.sh"
 PROVE="$(command -v cargo-prove >/dev/null 2>&1 && echo cargo-prove || echo "$HOME/.sp1/bin/cargo-prove")"
 mkdir -p "$HERE/elfs"
 cd "$HERE/../../sp1-programs"

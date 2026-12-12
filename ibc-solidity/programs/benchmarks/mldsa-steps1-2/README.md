@@ -1,6 +1,6 @@
 # mldsa-steps1-2: ML-DSA-65 in the real SP1 Tendermint programs
 
-Steps 1 and 2 of the ML-DSA-65 benchmark (Step 0 is in ../mldsa-step0). Everything here was
+Steps 1 and 2 of the ML-DSA-65 benchmark (Step 0, the standalone execute-only estimate, is in this branch's history). Everything here was
 run locally: execute only, plus the prove path tested with SP1's mock prover. No request was
 sent to the Succinct network. **Results: [results/results.md](results/results.md).**
 
@@ -8,15 +8,18 @@ sent to the Succinct network. **Results: [results/results.md](results/results.md
 
 | Path | What |
 |---|---|
-| `tendermint-rs/`, `tendermint-rs-mldsa65.patch` | tendermint-rs `a2aa5bff` (the git revision ibc-contracts already used) + one commit adding ML-DSA-65 behind an `mldsa65` feature. See below. |
+| `setup-deps.sh` | fetches the two patched dependencies into `deps/` (gitignored): tendermint-rs `a2aa5bff` (the git revision ibc-contracts already used) + `patches/tendermint-rs-mldsa65.patch`, and libcrux-sha3 0.0.13 from crates.io (sha256-checked) + `patches/libcrux-sha3-0.0.13-sp1-keccak.patch`. Run it before any cargo command in the root or sp1-programs workspace; `build-programs.sh`, `run-cluster.sh` and the workflow call it. |
+| `patches/tendermint-rs-mldsa65.patch` | one commit adding ML-DSA-65 to tendermint-rs behind an `mldsa65` feature (see below); `git am` it on `a2aa5bff` to upstream or review it |
+| `patches/libcrux-sha3-0.0.13-sp1-keccak.patch` | an `sp1-precompile` feature that routes libcrux's portable keccak-f[1600] through SP1's `KECCAK_PERMUTE` syscall |
 | `build-programs.sh` | builds the real `update-client` and `uc-and-membership` programs three times each into `elfs/`: default (Ed25519), `--features mldsa65` (raw), `--features mldsa65-keccak-precompile` |
 | `snapshot/` | Cosmos Hub `/validators` (height 34285856, 180 validators), fetched once |
 | `go-membership/` | builds a Cosmos SDK multistore (cosmossdk.io/store rootmulti + IAVL, 25 stores, 300k keys in `ibc`) and exports 25 real ICS23 proofs of IBC v2 packet commitments as an ABCI `store/ibc/key` query returns them |
-| `fixtures/` | 12 fixtures + `membership.json` |
-| `run-execute.sh`, `summarize.py`, `results/` | execute-only runs of every fixture and their summary |
+| `fixtures/` | the fixtures the cluster runs use + `membership.json` |
+| `vectors/vectors.json` | ML-DSA-65 keys and signatures produced by CometBFT (circl), used by the fixture generator's test that libcrux reproduces them byte for byte |
+| `run-execute.sh`, `run-cluster.sh`, `summarize.py`, `results/` | execute-only and cluster runs and their summary |
 
 Code outside this directory (same branch):
-- `Cargo.toml` and `ibc-solidity/programs/sp1-programs/Cargo.toml`: `[patch.crates-io]` points tendermint, tendermint-proto and tendermint-light-client-verifier (and, in the root, -config, -rpc, -testgen) at `tendermint-rs/`; sp1-programs also patches libcrux-sha3 with Step 0's KECCAK_PERMUTE patch.
+- `Cargo.toml` and `ibc-solidity/programs/sp1-programs/Cargo.toml`: `[patch.crates-io]` points tendermint, tendermint-proto and tendermint-light-client-verifier (and, in the root, -config, -rpc, -testgen) at `deps/tendermint-rs/`; sp1-programs also patches libcrux-sha3 to `deps/libcrux-sha3-0.0.13/`. Both workspaces need `setup-deps.sh` to have run.
 - `update-client` and `uc-and-membership` programs: features `mldsa65` and `mldsa65-keccak-precompile`. The default build is unchanged Ed25519.
 - `packages/sp1-ics07-tendermint-prover`: `update_client_stdin` / `uc_and_membership_stdin`, and `request` / `wait` (submit without waiting).
 - `ibc-solidity/programs/operator`: `operator bench fixtures|update-client|uc-and-membership` (`src/runners/bench`).
@@ -48,6 +51,7 @@ The operator's fixture code checks that libcrux key generation and deterministic
 
 ```sh
 # from the repo root, with the SP1 toolchain (sp1up), protoc and Go >= 1.26
+ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh
 cargo build --release -p sp1-ics07-tendermint-operator
 cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
 ./build-programs.sh                                         # -> elfs/ (~3 min)
@@ -73,7 +77,8 @@ python3 summarize.py .                                      # -> results/results
 An extra run, `cluster-uc-63` (update-client, 63 signatures), is selectable only with `--only cluster-uc-63`. Its fixtures `*-63-same.json` come from `operator bench fixtures ... --top-absent 2`: the same set on both blocks with exactly the two largest validators absent, which is the realistic bad case for the current Hub voting-power distribution (with everyone signing, the verifier stops after 15 signatures).
 
 ```sh
-cargo build --release -p sp1-ics07-tendermint-operator      # from the repo root
+ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh   # from the repo root
+cargo build --release -p sp1-ics07-tendermint-operator
 cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
 ./build-programs.sh                                         # ELFs are not committed
 export NETWORK_PRIVATE_KEY=0x...                            # requester key allowed on the reserved cluster

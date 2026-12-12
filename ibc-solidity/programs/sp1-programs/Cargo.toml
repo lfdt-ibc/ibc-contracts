@@ -47,9 +47,10 @@ tiny-keccak         = { git = "https://github.com/sp1-patches/tiny-keccak", tag 
 curve25519-dalek-ng = { git = "https://github.com/sp1-patches/curve25519-dalek-ng", tag = "patch-4.1.1-sp1-6.0.0" }
 sha3-v0-10-8 = { git = "https://github.com/sp1-patches/RustCrypto-hashes", package = "sha3", tag = "patch-sha3-0.10.8-sp1-6.0.0" }
 
-# bench/mldsa-steps1-2: tendermint-rs with ML-DSA-65 support (vendored, see its README.md), and the
-# libcrux-sha3 patch that can route keccak-f[1600] through SP1's KECCAK_PERMUTE syscall.
-tendermint                       = { path = "../benchmarks/mldsa-steps1-2/tendermint-rs/tendermint" }
-tendermint-proto                 = { path = "../benchmarks/mldsa-steps1-2/tendermint-rs/proto" }
-tendermint-light-client-verifier = { path = "../benchmarks/mldsa-steps1-2/tendermint-rs/light-client-verifier" }
-libcrux-sha3                     = { path = "../benchmarks/mldsa-step0/vendor/libcrux-sha3-0.0.13" }
+# bench/mldsa: tendermint-rs with ML-DSA-65 support and libcrux-sha3 with a patch that can route
+# keccak-f[1600] through SP1's KECCAK_PERMUTE syscall, both fetched and patched by
+# ../benchmarks/mldsa-steps1-2/setup-deps.sh (run it first).
+tendermint                       = { path = "../benchmarks/mldsa-steps1-2/deps/tendermint-rs/tendermint" }
+tendermint-proto                 = { path = "../benchmarks/mldsa-steps1-2/deps/tendermint-rs/proto" }
+tendermint-light-client-verifier = { path = "../benchmarks/mldsa-steps1-2/deps/tendermint-rs/light-client-verifier" }
+libcrux-sha3                     = { path = "../benchmarks/mldsa-steps1-2/deps/libcrux-sha3-0.0.13" }

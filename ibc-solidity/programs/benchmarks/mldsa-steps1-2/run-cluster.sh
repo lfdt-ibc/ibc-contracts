@@ -71,6 +71,9 @@ fi
 # scheme: ELF suffix and fixture prefix
 SCHEMES=("|ed25519" "-mldsa65-keccak|mldsa65" "-mldsa65-raw|mldsa65")
 
+# The patched dependencies the ELFs and the operator are built from (idempotent, no-op if current).
+"$HERE/setup-deps.sh"
+
 # ---- checks before anything is sent -------------------------------------------------------
 fail() { echo "error: $*" >&2; exit 1; }
 [[ -x $OP ]] || fail "operator binary not found at $OP (cargo build --release -p sp1-ics07-tendermint-operator)"

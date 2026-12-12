@@ -62,6 +62,9 @@ jobs:
             curl -L https://sp1.succinct.xyz | bash
             ~/.sp1/bin/sp1up --version ${{ env.SP1_VERSION }} --token ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Fetch and patch dependencies (tendermint-rs, libcrux-sha3)
+        run: "$BENCH_DIR/setup-deps.sh"
+
       - name: Build the three update-client programs
         run: |
           mkdir -p "$BENCH_DIR/elfs"

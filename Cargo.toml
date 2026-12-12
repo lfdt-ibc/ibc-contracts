@@ -224,11 +224,11 @@ solana-keccak-hasher  = { version = "2.2", default-features = false }
 solana-msg            = { version = "2.2", default-features = false }
 
 [patch.crates-io]
-# bench/mldsa-steps1-2: tendermint-rs a2aa5bff (the git revision used before) + ML-DSA-65 support,
-# vendored in ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs (see its README.md).
-tendermint                       = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/tendermint" }
-tendermint-proto                 = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/proto" }
-tendermint-light-client-verifier = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/light-client-verifier" }
-tendermint-config                = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/config" }
-tendermint-rpc                   = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/rpc" }
-tendermint-testgen               = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/tendermint-rs/testgen" }
+# bench/mldsa: tendermint-rs a2aa5bff (the git revision used before) + ML-DSA-65 support, fetched
+# and patched by ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh (run it first).
+tendermint                       = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/tendermint" }
+tendermint-proto                 = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/proto" }
+tendermint-light-client-verifier = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/light-client-verifier" }
+tendermint-config                = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/config" }
+tendermint-rpc                   = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/rpc" }
+tendermint-testgen               = { path = "ibc-solidity/programs/benchmarks/mldsa-steps1-2/deps/tendermint-rs/testgen" }
