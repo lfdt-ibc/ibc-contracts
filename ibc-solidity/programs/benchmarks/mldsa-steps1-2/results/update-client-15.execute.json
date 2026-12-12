@@ -1,0 +1,68 @@
+[
+  {
+    "config": "sp1-ics07-tendermint-update-client@ed25519-15-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client",
+    "fixture": "ed25519-15-same",
+    "scheme": "ed25519",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 7339994,
+    "prover_gas": 7880370,
+    "shards": null,
+    "syscalls": {
+      "ED_ADD": 11467,
+      "ED_DECOMPRESS": 30,
+      "SHA_COMPRESS": 2030,
+      "SHA_EXTEND": 2030
+    },
+    "stdin_bytes": 43209,
+    "execute_seconds": 0.49350216
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-keccak@mldsa65-15-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-keccak",
+    "fixture": "mldsa65-15-same",
+    "scheme": "mldsa65",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 47356421,
+    "prover_gas": 65710313,
+    "shards": null,
+    "syscalls": {
+      "KECCAK_PERMUTE": 2625,
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1323797,
+    "execute_seconds": 1.499633865
+  },
+  {
+    "config": "sp1-ics07-tendermint-update-client-mldsa65-raw@mldsa65-15-same",
+    "program": "UpdateClient",
+    "elf": "/home/user/ibc-contracts/ibc-solidity/programs/benchmarks/mldsa-steps1-2/elfs/sp1-ics07-tendermint-update-client-mldsa65-raw",
+    "fixture": "mldsa65-15-same",
+    "scheme": "mldsa65",
+    "overlap": "same",
+    "packets": 0,
+    "validators": 180,
+    "absent": 0,
+    "signatures_verified": 15,
+    "cycles": 85489262,
+    "prover_gas": 94285920,
+    "shards": null,
+    "syscalls": {
+      "SHA_COMPRESS": 29090,
+      "SHA_EXTEND": 29090
+    },
+    "stdin_bytes": 1323797,
+    "execute_seconds": 2.866442487
+  }
+]

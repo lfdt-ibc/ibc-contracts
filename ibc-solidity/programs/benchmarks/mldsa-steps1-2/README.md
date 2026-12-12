@@ -26,7 +26,7 @@ Code outside this directory (same branch):
 
 ## tendermint-rs: PR #1533
 
-ML-DSA-65 verification comes from cometbft/tendermint-rs [PR #1533](https://github.com/cometbft/tendermint-rs/pull/1533) (zmanian, `zaki/mldsa65-verify`, head `a488fa5c`, based on main `7d4a5859`; it includes #1532, the v0.38.26 proto regeneration). It adds `PublicKey::MlDsa65` behind an `mldsa65` feature and verifies pure ML-DSA-65 with an empty context using RustCrypto `ml-dsa` (0.1.2, pinned in both lockfiles).
+ML-DSA-65 verification comes from cometbft/tendermint-rs [PR #1533](https://github.com/cometbft/tendermint-rs/pull/1533) (zmanian, `zaki/mldsa65-verify`, head `a488fa5c`, based on main `7d4a5859`; it includes #1532, the v0.38.26 proto regeneration). It adds `PublicKey::MlDsa65` behind an `mldsa65` feature and verifies pure ML-DSA-65 with an empty context using RustCrypto `ml-dsa`. The PR declares `ml-dsa = "0.1.2"` (^0.1.2); both ibc-contracts lockfiles resolve it to **0.1.3**, and the operator pins `=0.1.3` so the fixture generator uses the same version. ml-dsa 0.1.3 uses `shake 0.1` -> `keccak 0.2` like 0.1.2, so the keccak patch is unchanged.
 
 PR #1533 does not build into ibc-contracts as a plain git dependency: its crates are 0.41.0 (ibc-rs 0.57 requires tendermint ^0.40, so a 0.41 [patch] would be ignored) and use prost 0.14 (ibc-proto 0.51 uses prost 0.13). `patches/tendermint-rs-pr1533-compat.patch` (6 files, +18/-15) changes only that:
 - crate versions 0.41.0 -> 0.40.4 in tendermint, tendermint-proto, tendermint-light-client-verifier, tendermint-config and tendermint-testgen;
@@ -35,7 +35,7 @@ PR #1533 does not build into ibc-contracts as a plain git dependency: its crates
 
 The generated proto code from #1532 compiles unchanged against prost 0.13. The ML-DSA code of the PR is not touched.
 
-**Earlier results used a different verifier.** The cluster runs cluster-uc-15 (run 48901324101) and cluster-uc-63 (run 48909075312), the Step 0 numbers and `results/` of this directory were measured with our own tendermint-rs fork that verified with libcrux-ml-dsa 0.0.13 and a libcrux-sha3 Keccak patch, at commit `8e33b88` of this branch. Cycles and gas of the ML-DSA builds differ with PR #1533 + RustCrypto ml-dsa; rerun before comparing.
+**Earlier results used a different verifier.** The cluster runs cluster-uc-15 (run 48901324101) and cluster-uc-63 (run 48909075312), the Step 0 numbers and `results/` of this directory were measured with our own tendermint-rs fork that verified with libcrux-ml-dsa 0.0.13 and a libcrux-sha3 Keccak patch, at commit `8e33b88` of this branch. Cycles and gas of the ML-DSA builds differ with PR #1533 + RustCrypto ml-dsa. `results/results.md` has the current execute-only numbers (ml-dsa 0.1.3) and keeps the earlier ones in a separate section labelled "libcrux fork, commit 8e33b88".
 
 The operator's fixture code now uses RustCrypto ml-dsa too (`ExpandedSigningKey::from_seed` = FIPS 204 `ML-DSA.KeyGen_internal`, `sign_deterministic(msg, b"")`), and its test checks that it reproduces all 174 CometBFT (circl) keys and signatures in `vectors/vectors.json` byte for byte (`cargo test -p sp1-ics07-tendermint-operator mldsa65_keys`). The committed fixtures regenerate byte-identically.
 
@@ -63,22 +63,34 @@ cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
 ../../../../target/release/operator bench fixtures \
   --snapshot snapshot/cosmoshub-validators-page1.json --snapshot snapshot/cosmoshub-validators-page2.json \
   --membership fixtures/membership.json --out-dir fixtures    # optional, committed; deterministic
-./run-execute.sh                                            # -> results/*.execute.{csv,json} (~3 min)
+./run-execute.sh                                            # -> results/update-client-{15,63}.execute.{csv,json}
 python3 summarize.py .                                      # -> results/results.md
 ```
 
 ## Cluster runs
 
-`run-cluster.sh` runs the four planned cluster runs one after another, each with Ed25519, ML-DSA-65 + Keccak and ML-DSA-65 raw on the same validator set, 10 groth16 requests per scheme, `--private-cluster`. Requests are strictly one at a time: `operator bench` sends a request, waits until its proof is fulfilled (or it fails or times out), pauses `--gap` seconds (default 10), then sends the next, round-robin over the `--run` configurations (Ed25519 -> ML-DSA-65 + Keccak -> ML-DSA-65 raw). No two of our requests are on the cluster at once.
+The benchmark now covers update-client only (uc-and-membership was dropped). Two cluster runs are defined, each with Ed25519, ML-DSA-65 + Keccak and ML-DSA-65 raw on the same validator set, 10 groth16 requests per scheme on the private cluster:
 
-| name | program | signatures |
-|---|---|---:|
-| `cluster-uc-15` | update-client | 15 |
-| `cluster-uc-174` | update-client | 174 |
-| `cluster-ucm1-15` | uc-and-membership, 1 packet | 15 |
-| `cluster-ucm1-174` | uc-and-membership, 1 packet | 174 |
+| name | program | signatures | fixtures |
+|---|---|---:|---|
+| `cluster-uc-15` | update-client | 15 | `*-15-same.json`: everyone signs, the verifier stops after 15 |
+| `cluster-uc-63` | update-client | 63 | `*-63-same.json`: exactly the two largest validators absent (`operator bench fixtures ... --top-absent 2`), the realistic bad case |
 
-An extra run, `cluster-uc-63` (update-client, 63 signatures), is selectable only with `--only cluster-uc-63`. Its fixtures `*-63-same.json` come from `operator bench fixtures ... --top-absent 2`: the same set on both blocks with exactly the two largest validators absent, which is the realistic bad case for the current Hub voting-power distribution (with everyone signing, the verifier stops after 15 signatures).
+Requests are strictly one at a time: `operator bench` sends a request, waits until its proof is fulfilled (or it fails or times out), pauses `--gap` seconds (default 10), then sends the next, round-robin Ed25519 -> ML-DSA-65 + Keccak -> ML-DSA-65 raw. No two of our requests are on the cluster at once.
+
+### From GitHub Actions (`.github/workflows/bench-mldsa.yml`, push to `bench/mldsa` only)
+
+- **Every push** (without `[skip ci]`) runs the `execute` job only: setup-deps, build the three update-client ELFs and the operator, `run-cluster.sh --only cluster-uc-15 --execute-only` and the same for `cluster-uc-63`, and upload `bench-mldsa-execute`. This job never reads `SP1_PRIVATE_KEY` and sends nothing to Succinct.
+- **A cluster run happens only if the head commit message of the push contains its tag, exactly:**
+  - `[bench-cluster uc-15]` -> `run-cluster.sh --only cluster-uc-15`
+  - `[bench-cluster uc-63]` -> `run-cluster.sh --only cluster-uc-63`
+  
+  Both tags in one message run both, one after another. Any other text (other names, missing brackets, extra spaces) runs nothing. The `cluster` job reuses the execute job's ELFs and operator, is the only job that gets `SP1_PRIVATE_KEY`, and uploads `bench-mldsa-cluster`.
+- `[skip ci]` in the message starts no workflow at all (GitHub's own rule for push events).
+
+For example: `git commit --allow-empty -s -m "bench: cluster run [bench-cluster uc-15]" && git push origin bench/mldsa`.
+
+### Locally
 
 ```sh
 ibc-solidity/programs/benchmarks/mldsa-steps1-2/setup-deps.sh   # from the repo root
@@ -86,11 +98,11 @@ cargo build --release -p sp1-ics07-tendermint-operator
 cd ibc-solidity/programs/benchmarks/mldsa-steps1-2
 ./build-programs.sh                                         # ELFs are not committed
 export NETWORK_PRIVATE_KEY=0x...                            # requester key allowed on the reserved cluster
-./run-cluster.sh --smoke                                    # 1 request per scheme, update-client, 15 sigs
-./run-cluster.sh                                            # the 4 runs -> results/cluster-*.{execute,prove}.{csv,json}
+./run-cluster.sh --only cluster-uc-15                       # -> results/cluster-uc-15.{execute,prove}.{csv,json}
+./run-cluster.sh --only cluster-uc-63
 ```
 
-Before sending anything the script checks that the operator binary, the six ELFs and the fixtures exist and that `NETWORK_PRIVATE_KEY` is exported (a `.env` file is not checked), refuses to overwrite earlier `prove.csv` files without `--force`, and prints an estimated duration. Because requests are sequential, a run takes the sum of its proof times plus the gaps. The estimate assumes about 40 s + 0.5 s per million prover gas per request, from the one measured PoC (55.5M gas, 68 s): roughly 37 min for each 15-signature run and 77 min for each 174-signature run, about 3.8 h for all four, and 4 min for `--smoke`. Treat these as planning numbers only. `--execute-only` and `--mock` (SP1 mock prover) run the same commands without touching the network. `OUT_DIR`, `REQUESTS`, `GAP` and `OPERATOR` override the defaults.
+Before sending anything the script checks that the operator binary, the ELFs and the fixtures exist and that `NETWORK_PRIVATE_KEY` is exported (a `.env` file is not checked), refuses to overwrite earlier `prove.csv` files without `--force`, and prints a rough duration estimate (about 37 min for uc-15 and 49 min for uc-63; the libcrux-era runs took 30 and 38 min). `--execute-only` and `--mock` (SP1 mock prover) run the same commands without touching the network. `OUT_DIR`, `REQUESTS`, `GAP` and `OPERATOR` override the defaults. (The script's default list without `--only` still names the older four-run plan, including uc-and-membership; use `--only`.)
 
 Each run writes `<name>.execute.{csv,json}` from a local execute first, then `<name>.prove.{csv,json}` with every request's ID, explorer link, submit time, completion time, time to proof, proof type and stdin size; the file is rewritten after every event, so a partial run keeps its data.
 
@@ -98,4 +110,4 @@ After each proof, the operator asks the network for the request's details (`get_
 
 `operator bench lookup <request_id> [--private-cluster]` prints the same fields for one request. It is read-only, but sp1-sdk builds its network client around a requester key, so it needs `NETWORK_PRIVATE_KEY` too.
 
-The fixtures in `fixtures/` on the `bench/mldsa` branch are only those the four runs use (15 and 174 signatures, same set). `operator bench fixtures` regenerates all twelve byte-for-byte (it is deterministic); `run-execute.sh` needs all twelve.
+`fixtures/` holds only the same-set fixtures for 15, 63 and 174 signatures plus `membership.json`. `operator bench fixtures` regenerates them (and the partial-overlap ones) byte for byte; it is deterministic.
