@@ -9,6 +9,8 @@
 # Cluster runs happen only when the head commit message names them explicitly:
 #   [bench-cluster uc-15]   -> run-cluster.sh --only cluster-uc-15
 #   [bench-cluster uc-63]   -> run-cluster.sh --only cluster-uc-63
+#   [bench-cluster uc-15-mldsa-quick] -> run-cluster.sh --only cluster-uc-15-mldsa-quick
+#                              (ML-DSA-65 + Keccak and raw only, 3 requests each)
 # Several tags in one message run several, one after another. Commits with [skip ci] start nothing.
 
 name: bench-mldsa
@@ -46,7 +48,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           runs=()
-          for name in uc-15 uc-63; do
+          for name in uc-15 uc-63 uc-15-mldsa-quick; do
             if grep -qF "[bench-cluster $name]" <<<"$MESSAGE"; then runs+=("cluster-$name"); fi
           done
           echo "runs=${runs[*]}" >> "$GITHUB_OUTPUT"

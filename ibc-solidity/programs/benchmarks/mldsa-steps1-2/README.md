@@ -84,6 +84,7 @@ Requests are strictly one at a time: `operator bench` sends a request, waits unt
 - **A cluster run happens only if the head commit message of the push contains its tag, exactly:**
   - `[bench-cluster uc-15]` -> `run-cluster.sh --only cluster-uc-15`
   - `[bench-cluster uc-63]` -> `run-cluster.sh --only cluster-uc-63`
+  - `[bench-cluster uc-15-mldsa-quick]` -> `run-cluster.sh --only cluster-uc-15-mldsa-quick`: a quick sense check with only ML-DSA-65 + Keccak and ML-DSA-65 raw (no Ed25519), 3 requests each, alternating Keccak -> raw
   
   Both tags in one message run both, one after another. Any other text (other names, missing brackets, extra spaces) runs nothing. The `cluster` job reuses the execute job's ELFs and operator, is the only job that gets `SP1_PRIVATE_KEY`, and uploads `bench-mldsa-cluster`.
 - `[skip ci]` in the message starts no workflow at all (GitHub's own rule for push events).

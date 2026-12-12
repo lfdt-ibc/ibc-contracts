@@ -18,7 +18,8 @@
 #   --execute-only   run every command with --execute-only instead of --private-cluster
 #   --mock           run every command with SP1_PROVER=mock (no --private-cluster);
 #                    REQUESTS and GAP default to 1 and 1 in this mode
-# --only <name>   run just one run (e.g. --only cluster-uc-15). --only also accepts the extra
+# --only <name>   run just one run (e.g. --only cluster-uc-15). cluster-uc-15-mldsa-quick is a
+#                  quick check: ML-DSA-65 + Keccak and raw only (no Ed25519), 3 requests each. --only also accepts the extra
 #                  run cluster-uc-63 (update-client, exactly the top 2 validators absent: the
 #                  verifier checks 63 signatures), which the default four-run list does not include
 # Other options: --force overwrites existing results; OUT_DIR, REQUESTS, GAP, OPERATOR
@@ -45,6 +46,7 @@ OP="${OPERATOR:-$HERE/../../../../target/release/operator}"
 E="$HERE/elfs"
 F="$HERE/fixtures"
 OUT="${OUT_DIR:-$HERE/results}"
+REQUESTS_SET=${REQUESTS:+1}
 if [[ $MODE == mock ]]; then REQUESTS="${REQUESTS:-1}"; GAP="${GAP:-1}"
 else REQUESTS="${REQUESTS:-10}"; GAP="${GAP:-10}"; fi
 [[ $SMOKE == 1 ]] && REQUESTS=1
@@ -58,6 +60,8 @@ RUNS=(
 )
 # Extra runs, selectable only with --only.
 EXTRA_RUNS=(
+  # Quick sense check: ML-DSA-65 + Keccak and ML-DSA-65 raw only (no Ed25519), 3 requests each.
+  "cluster-uc-15-mldsa-quick|update-client||sp1-ics07-tendermint-update-client|15"
   "cluster-uc-63|update-client||sp1-ics07-tendermint-update-client|63"
 )
 [[ $SMOKE == 1 ]] && RUNS=("cluster-smoke-uc-15|update-client||sp1-ics07-tendermint-update-client|15")
@@ -70,6 +74,10 @@ fi
 
 # scheme: ELF suffix and fixture prefix
 SCHEMES=("|ed25519" "-mldsa65-keccak|mldsa65" "-mldsa65-raw|mldsa65")
+if [[ $ONLY == cluster-uc-15-mldsa-quick ]]; then
+  SCHEMES=("-mldsa65-keccak|mldsa65" "-mldsa65-raw|mldsa65")
+  [[ $MODE != mock && -z $REQUESTS_SET ]] && REQUESTS=3
+fi
 
 # The patched dependencies the ELFs and the operator are built from (idempotent, no-op if current).
 "$HERE/setup-deps.sh"
@@ -102,6 +110,7 @@ est() {
   case "$1" in
     *uc-15|*smoke-uc-15)  echo "45 70 75" ;;
     *uc-63)               echo "47 95 120" ;;
+    *mldsa-quick)         echo "75 90" ;;
     *uc-174)              echo "52 150 230" ;;
     *ucm1-15)             echo "45 70 75" ;;
     *ucm1-174)            echo "52 150 230" ;;
