@@ -60,6 +60,7 @@ pub fn run_fixtures(args: &FixturesCmd) -> Result<()> {
         out_dir: &args.out_dir,
         counts: args.counts.clone(),
         rotated: args.rotated,
+        top_absent: args.top_absent,
     })?;
     println!(
         "generated {} fixtures in {}",

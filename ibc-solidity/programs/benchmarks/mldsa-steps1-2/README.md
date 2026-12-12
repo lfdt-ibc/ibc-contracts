@@ -70,6 +70,8 @@ python3 summarize.py .                                      # -> results/results
 | `cluster-ucm1-15` | uc-and-membership, 1 packet | 15 |
 | `cluster-ucm1-174` | uc-and-membership, 1 packet | 174 |
 
+An extra run, `cluster-uc-63` (update-client, 63 signatures), is selectable only with `--only cluster-uc-63`. Its fixtures `*-63-same.json` come from `operator bench fixtures ... --top-absent 2`: the same set on both blocks with exactly the two largest validators absent, which is the realistic bad case for the current Hub voting-power distribution (with everyone signing, the verifier stops after 15 signatures).
+
 ```sh
 cargo build --release -p sp1-ics07-tendermint-operator      # from the repo root
 cd ibc-solidity/programs/benchmarks/mldsa-steps1-2

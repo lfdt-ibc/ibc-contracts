@@ -196,6 +196,9 @@ pub struct GenParams<'a> {
     pub counts: Vec<usize>,
     /// Validators rotated between the trusted and target set in the partial-overlap fixtures.
     pub rotated: usize,
+    /// If set, generate only same-set fixtures in which exactly the `k` largest validators of
+    /// the target set are absent; the fixture is named after the replayed signature count.
+    pub top_absent: Option<usize>,
 }
 
 const CHAIN_ID: &str = "cosmoshub-4";
@@ -548,6 +551,9 @@ pub fn generate(p: &GenParams<'_>) -> Result<Vec<BenchFixture>> {
             signers.insert(v.info.address, &v.signer);
         }
         for overlap in [Overlap::Same, Overlap::Partial] {
+            if p.top_absent.is_some() && overlap == Overlap::Partial {
+                continue;
+            }
             let trusted_vals: Vec<&Validator> = base.iter().collect();
             let target_vals: Vec<&Validator> = match overlap {
                 Overlap::Same => base.iter().collect(),
@@ -578,8 +584,19 @@ pub fn generate(p: &GenParams<'_>) -> Result<Vec<BenchFixture>> {
                 &[],
                 &seed("trusted-app-hash", 0),
             )?;
-            for &count in &p.counts {
-                let absent = choose_absent(&tr, &tg, count)?;
+            let cases: Vec<(usize, Vec<account::Id>)> = if let Some(k) = p.top_absent {
+                ensure!(k < tg.len(), "--top-absent {k} is not below the set size");
+                let absent: Vec<account::Id> = tg[..k].iter().map(|v| v.0).collect();
+                let count = simulate(&tr, &tg, &absent)
+                    .ok_or_else(|| anyhow!("with the top {k} absent there is no quorum"))?;
+                vec![(count, absent)]
+            } else {
+                p.counts
+                    .iter()
+                    .map(|&c| Ok((c, choose_absent(&tr, &tg, c)?)))
+                    .collect::<Result<_>>()?
+            };
+            for (count, absent) in cases {
                 let target_lb = make_block(
                     target_height,
                     t1,

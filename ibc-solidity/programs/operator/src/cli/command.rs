@@ -334,6 +334,10 @@ pub mod bench {
         /// Validators replaced between the trusted and target sets in partial-overlap fixtures.
         #[clap(long, default_value_t = 30)]
         pub rotated: usize,
+        /// Instead of --counts: only same-set fixtures with exactly the k largest validators
+        /// absent, named after the signature count the verifier replay gives.
+        #[clap(long)]
+        pub top_absent: Option<usize>,
     }
 
     /// Arguments of `operator bench update-client` / `uc-and-membership`.

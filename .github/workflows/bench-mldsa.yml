@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # ML-DSA-65 benchmark (bench/mldsa only, never main).
-# Current job: the cluster-uc-15 run only. update-client, 15 signatures, same validator set,
+# Current job: the cluster-uc-63 run only. update-client, 63 signatures (top 2 validators
+# absent), same validator set,
 # Ed25519 / ML-DSA-65 + Keccak / ML-DSA-65 raw, 10 groth16 requests each on the private cluster,
 # strictly one request at a time with a 10 s gap, round-robin over the schemes.
-# The other planned runs (uc-174, ucm1-15, ucm1-174) are not run here.
+# No other run (uc-15, uc-174, uc-and-membership) is started here.
 
 name: bench-mldsa
 
@@ -23,7 +24,7 @@ env:
   BENCH_DIR: ibc-solidity/programs/benchmarks/mldsa-steps1-2
 
 jobs:
-  cluster-uc-15:
+  cluster-uc-63:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     permissions:
@@ -75,7 +76,7 @@ jobs:
       - name: Build the operator
         run: cargo build --release --locked -p sp1-ics07-tendermint-operator
 
-      - name: Run cluster-uc-15 (30 requests, one at a time)
+      - name: Run cluster-uc-63 (30 requests, one at a time)
         env:
           NETWORK_PRIVATE_KEY: ${{ secrets.SP1_PRIVATE_KEY }}
           OPERATOR: ${{ github.workspace }}/target/release/operator
@@ -83,19 +84,19 @@ jobs:
           RUST_LOG: info
         run: |
           cd "$BENCH_DIR"
-          ./run-cluster.sh --only cluster-uc-15
+          ./run-cluster.sh --only cluster-uc-63
           {
-            echo "## cluster-uc-15: local execute"
-            cat "$OUT_DIR/cluster-uc-15.execute.csv"
-            echo "## cluster-uc-15: prove requests"
-            cat "$OUT_DIR/cluster-uc-15.prove.csv"
+            echo "## cluster-uc-63: local execute"
+            cat "$OUT_DIR/cluster-uc-63.execute.csv"
+            echo "## cluster-uc-63: prove requests"
+            cat "$OUT_DIR/cluster-uc-63.prove.csv"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: bench-mldsa-cluster-uc-15
+          name: bench-mldsa-cluster-uc-63
           path: ${{ env.BENCH_DIR }}/ci-results/
           if-no-files-found: warn
           retention-days: 14

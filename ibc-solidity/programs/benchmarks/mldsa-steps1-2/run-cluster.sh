@@ -18,7 +18,9 @@
 #   --execute-only   run every command with --execute-only instead of --private-cluster
 #   --mock           run every command with SP1_PROVER=mock (no --private-cluster);
 #                    REQUESTS and GAP default to 1 and 1 in this mode
-# --only <name>   run just one of the four runs (e.g. --only cluster-uc-15)
+# --only <name>   run just one run (e.g. --only cluster-uc-15). --only also accepts the extra
+#                  run cluster-uc-63 (update-client, exactly the top 2 validators absent: the
+#                  verifier checks 63 signatures), which the default four-run list does not include
 # Other options: --force overwrites existing results; OUT_DIR, REQUESTS, GAP, OPERATOR
 # override the output directory, requests per scheme, seconds between one proof and the next
 # request, and the operator binary.
@@ -34,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     --execute-only) MODE=execute ;;
     --mock) MODE=mock ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
     *) echo "unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -54,10 +56,14 @@ RUNS=(
   "cluster-ucm1-15|uc-and-membership|--packets 1|sp1-ics07-tendermint-uc-and-membership|15"
   "cluster-ucm1-174|uc-and-membership|--packets 1|sp1-ics07-tendermint-uc-and-membership|174"
 )
+# Extra runs, selectable only with --only.
+EXTRA_RUNS=(
+  "cluster-uc-63|update-client||sp1-ics07-tendermint-update-client|63"
+)
 [[ $SMOKE == 1 ]] && RUNS=("cluster-smoke-uc-15|update-client||sp1-ics07-tendermint-update-client|15")
 if [[ -n $ONLY ]]; then
   sel=()
-  for run in "${RUNS[@]}"; do [[ ${run%%|*} == "$ONLY" ]] && sel+=("$run"); done
+  for run in "${RUNS[@]}" "${EXTRA_RUNS[@]}"; do [[ ${run%%|*} == "$ONLY" ]] && sel+=("$run"); done
   [[ ${#sel[@]} == 1 ]] || { echo "error: --only: no run named $ONLY" >&2; exit 2; }
   RUNS=("${sel[@]}")
 fi
@@ -92,6 +98,7 @@ done
 est() {
   case "$1" in
     *uc-15|*smoke-uc-15)  echo "45 70 75" ;;
+    *uc-63)               echo "47 95 120" ;;
     *uc-174)              echo "52 150 230" ;;
     *ucm1-15)             echo "45 70 75" ;;
     *ucm1-174)            echo "52 150 230" ;;
