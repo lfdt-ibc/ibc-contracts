@@ -7,6 +7,9 @@ import { IICS02ClientMsgs } from "../../../msgs/IICS02ClientMsgs.sol";
 /// @notice Defines shared message and state types for Besu BFT light clients.
 interface IBesuLightClientMsgs {
     /// @notice Fraction of the trusted validator set that must sign a new header.
+    /// @dev The fraction is not a strict minimum. A trusted set of `n` validators requires `ceil(n * fraction)`
+    /// signers, capped at `floor(2n / 3)` and never less than `floor(n / 3) + 1`, so 2 of 4 validators satisfy a
+    /// fraction of 2/3.
     /// @param numerator Numerator of the fraction.
     /// @param denominator Denominator of the fraction.
     struct TrustThreshold {
@@ -20,7 +23,7 @@ interface IBesuLightClientMsgs {
     /// @param trustingPeriod Maximum age in seconds for a trusted consensus state. Must be within `(0, 30 days]`.
     /// @param maxClockDrift Maximum allowed future drift in seconds for submitted headers. Must be at most 12 seconds.
     /// @param isFrozen Whether the client has been permanently frozen due to misbehaviour.
-    /// @param trustLevel Minimum fraction of the trusted validator set that must sign a new header.
+    /// @param trustLevel Fraction of the trusted validator set that must sign a new header, see `TrustThreshold`.
     struct ClientState {
         address ibcRouter;
         IICS02ClientMsgs.Height latestHeight;
@@ -44,8 +47,8 @@ interface IBesuLightClientMsgs {
     /// @param headerRlp RLP-encoded Besu block header in its commit seal signing form: the commit seals are removed
     /// from `extraData`, leaving 4 `extraData` items for IBFT 2.0 or 5 items ending in an empty seal list for QBFT.
     /// The commit seal digest is `keccak256(headerRlp)`.
-    /// @param commitSeals 65-byte ECDSA commit seals (r||s||v, with 27/28 recovery ids) over `keccak256(headerRlp)`,
-    /// ordered by recovered signer address in strictly ascending order.
+    /// @param commitSeals 65-byte ECDSA commit seals (r||s||v, with a low `s` and 27/28 recovery ids) over
+    /// `keccak256(headerRlp)`, ordered by recovered signer address in strictly ascending order.
     /// @param trustedHeight Previously trusted height used for weak-subjectivity checks.
     /// @param consensusStatePreimage Preimage of the trusted consensus state at `trustedHeight`.
     struct MsgUpdateClient {
@@ -87,13 +90,14 @@ interface IBesuLightClientMsgs {
     /// @dev Each header is verified against its own trusted consensus state exactly as in `updateClient`, except that
     /// the clock drift check is skipped and the trusted consensus state may be up to two trusting periods old, so that
     /// it stays usable as evidence for as long as a header accepted against it can verify proofs. A header whose
-    /// timestamp is not greater than its trusted consensus state's timestamp proves time non-monotonicity on its own;
-    /// the other header may then be any valid header, including the same one. Otherwise, headers at the same height
-    /// with different consensus states prove a double sign, and headers at different heights where the lower header's
-    /// timestamp is not less than the higher header's timestamp prove time non-monotonicity. The same applies to
-    /// timestamps that increase by less than one second per block and to a validator set change of more validators than
-    /// the height difference, whether between a header and its trusted consensus state or between the two headers. The
-    /// headers may be in either order and need not be stored.
+    /// timestamp is not greater than its trusted consensus state's timestamp proves time non-monotonicity on its own.
+    /// If it is the first header, the second header is not verified. If it is the second header, the first header must
+    /// still be valid, and may be the same header. Otherwise, headers at the same height with different consensus
+    /// states prove a double sign, and headers at different heights where the lower header's timestamp is not less than
+    /// the higher header's timestamp prove time non-monotonicity. The same applies to timestamps that increase by less
+    /// than one second per block and to a validator set change of more validators than the height difference, whether
+    /// between a header and its trusted consensus state or between the two headers. The headers may be in either order
+    /// and need not be stored.
     /// @param update1 The first header with its trusted consensus state.
     /// @param update2 The second header with its trusted consensus state.
     struct MsgConflictingHeadersMisbehaviour {

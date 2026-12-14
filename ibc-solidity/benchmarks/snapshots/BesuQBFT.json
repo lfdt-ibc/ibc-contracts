@@ -1,8 +1,8 @@
 {
   "update.adjacent.calldata": "1764",
-  "update.adjacent.gas": "152188",
+  "update.adjacent.gas": "149685",
   "update.non_adjacent.calldata": "1764",
-  "update.non_adjacent.gas": "152226",
+  "update.non_adjacent.gas": "149723",
   "verify_membership.calldata": "2500",
   "verify_membership.gas": "156765",
   "verify_non_membership.calldata": "2404",

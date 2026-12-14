@@ -39,17 +39,12 @@ library Header {
         Memory.Slice[] memory headerItems = headerRlp.decodeList();
         require(headerItems.length > 14, IBesuLightClientErrors.InvalidHeaderFormat(headerItems.length));
 
-        require(
-            headerItems[1].readBytes32() == EMPTY_OMMERS_HASH,
-            IBesuLightClientErrors.InvalidOmmersHash(headerItems[1].readBytes32())
-        );
-        require(
-            headerItems[7].readUint256() == 1, IBesuLightClientErrors.InvalidDifficulty(headerItems[7].readUint256())
-        );
-        require(
-            headerItems[13].readBytes32() == BESU_BFT_MIX_HASH,
-            IBesuLightClientErrors.InvalidMixHash(headerItems[13].readBytes32())
-        );
+        bytes32 ommersHash = headerItems[1].readBytes32();
+        require(ommersHash == EMPTY_OMMERS_HASH, IBesuLightClientErrors.InvalidOmmersHash(ommersHash));
+        uint256 difficulty = headerItems[7].readUint256();
+        require(difficulty == 1, IBesuLightClientErrors.InvalidDifficulty(difficulty));
+        bytes32 mixHash = headerItems[13].readBytes32();
+        require(mixHash == BESU_BFT_MIX_HASH, IBesuLightClientErrors.InvalidMixHash(mixHash));
 
         bytes memory nonce = headerItems[14].readBytes();
         require(

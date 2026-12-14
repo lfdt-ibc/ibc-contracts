@@ -97,10 +97,9 @@ interface IBesuLightClientErrors {
     /// @notice An ECDSA signature has an invalid length.
     /// @param length The invalid signature length.
     error InvalidECDSASignatureLength(uint256 length);
-    /// @notice A commit seal did not recover a valid signer.
-    error InvalidCommitSeal();
     /// @notice The submitted signers do not overlap enough with the trusted validator set.
-    /// @param actual The number of trusted validators that signed.
+    /// @param actual The number of trusted validators that signed. If the header keeps the trusted validator set, the
+    /// number of recovered signers, which can include an unknown signer.
     /// @param required The minimum required trusted signer count.
     error InsufficientTrustedValidatorOverlap(uint256 actual, uint256 required);
     /// @notice The submitted signers do not meet quorum for the new validator set.
