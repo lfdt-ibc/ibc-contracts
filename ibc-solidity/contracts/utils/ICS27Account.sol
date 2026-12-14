@@ -44,6 +44,9 @@ contract ICS27Account is IICS27Errors, IICS27Account, ContextUpgradeable {
         _disableInitializers();
     }
 
+    /// @notice Lets the account receive ether, such as funding, unwrapped WETH or refunds from the calls it makes
+    receive() external payable { }
+
     /// @inheritdoc IICS27Account
     function initialize(address ics27_) external initializer {
         __Context_init();
