@@ -10,6 +10,7 @@ import { IICS27Errors } from "../../contracts/errors/IICS27Errors.sol";
 
 import { ERC1967Proxy } from "@openzeppelin-contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import { ICS27Account } from "../../contracts/utils/ICS27Account.sol";
+import { Address } from "@openzeppelin-contracts/utils/Address.sol";
 import { Errors } from "@openzeppelin-contracts/utils/Errors.sol";
 
 contract ICS27AccountTest is Test {
@@ -22,7 +23,7 @@ contract ICS27AccountTest is Test {
         ERC1967Proxy accountProxy =
             new ERC1967Proxy(address(accountLogic), abi.encodeCall(ICS27Account.initialize, (ics27)));
 
-        ics27Account = ICS27Account(address(accountProxy));
+        ics27Account = ICS27Account(payable(address(accountProxy)));
         assertEq(ics27Account.ics27(), ics27, "ICS27 address should match");
     }
 
@@ -91,6 +92,22 @@ contract ICS27AccountTest is Test {
         ics27Account.functionCall{ gas: 1_000_000 }(
             address(ics27Account), abi.encodeCall(ICS27Account.sendValue, (burnGasRecipient, 0))
         );
+    }
+
+    function testFuzz_success_receive(uint256 amount) public {
+        // Plain transfer
+        address sender = makeAddr("sender");
+        vm.deal(sender, amount);
+        vm.prank(sender);
+        (bool success,) = address(ics27Account).call{ value: amount }("");
+        assertTrue(success, "ICS27Account should receive ether");
+        assertEq(address(ics27Account).balance, amount, "ICS27Account balance should match amount");
+
+        // Ether paid back by a call of the account, like unwrapping WETH
+        address target = address(new TestCallContract());
+        vm.prank(address(ics27Account));
+        ics27Account.execute(target, abi.encodeCall(TestCallContract.refund, ()), amount);
+        assertEq(address(ics27Account).balance, amount, "ICS27Account balance should match amount after refund");
     }
 
     function testFuzz_success_sendValue(uint256 amount) public {
@@ -300,6 +317,11 @@ contract TestCallContract {
     // https://github.com/foundry-rs/foundry/issues/10812
     function payableCall() external payable returns (bytes memory) {
         return "mockedResponse";
+    }
+
+    /// @dev Pays the received ether back to the caller
+    function refund() external payable {
+        Address.sendValue(payable(msg.sender), msg.value);
     }
 
     function burnGas() external pure {
