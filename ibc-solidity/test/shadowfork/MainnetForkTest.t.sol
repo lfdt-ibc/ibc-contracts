@@ -118,7 +118,7 @@ contract MainnetForkTest is MainnetDeployment, DeployAccessManagerWithRoles {
         UpgradeableBeacon beacon = UpgradeableBeacon(ics27Proxy.getAccountBeacon());
         // An account like the ones ICS27GMP deploys, which all share the beacon
         ICS27Account account = ICS27Account(
-            address(new BeaconProxy(address(beacon), abi.encodeCall(ICS27Account.initialize, (address(ics27Proxy)))))
+            payable(new BeaconProxy(address(beacon), abi.encodeCall(ICS27Account.initialize, (address(ics27Proxy)))))
         );
         address target = address(new MulticallTargetMock(address(0)));
         bytes memory data = abi.encodeCall(MulticallTargetMock.burnGas, ());

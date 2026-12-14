@@ -41,6 +41,7 @@ abstract contract IFTBaseUpgradeable is
     /// @param _ics27Gmp The ICS27-GMP contract for sending cross-chain messages
     /// @param _iftBridges Mapping of client IDs to their bridge configurations
     /// @param _pendingTransfers Mapping of (clientId, sequence) to pending transfer info
+    /// @custom:storage-location erc7201:ibc.storage.IFT
     struct IFTBaseStorage {
         IICS27GMP _ics27Gmp;
         mapping(string clientId => IIFTMsgs.IFTBridge bridge) _iftBridges;
@@ -192,6 +193,8 @@ abstract contract IFTBaseUpgradeable is
 
     /// @inheritdoc IIFT
     function iftMint(address receiver, uint256 amount) external nonReentrant {
+        require(amount > 0, IFTZeroAmount());
+
         IFTBaseStorage storage $ = _getIFTBaseStorage();
 
         IICS27GMPMsgs.AccountIdentifier memory accountId = $._ics27Gmp.getAccountIdentifier(_msgSender());
