@@ -191,6 +191,8 @@ abstract contract IFTBaseUpgradeable is
 
     /// @inheritdoc IIFT
     function iftMint(address receiver, uint256 amount) external nonReentrant {
+        require(amount > 0, IFTZeroAmount());
+
         IFTBaseStorage storage $ = _getIFTBaseStorage();
 
         IICS27GMPMsgs.AccountIdentifier memory accountId = $._ics27Gmp.getAccountIdentifier(_msgSender());
