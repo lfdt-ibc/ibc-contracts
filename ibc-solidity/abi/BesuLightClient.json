@@ -632,11 +632,6 @@
   },
   {
     "type": "error",
-    "name": "InvalidCommitSeal",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "InvalidCommitmentValue",
     "inputs": [
       {
