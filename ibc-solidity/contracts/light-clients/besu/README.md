@@ -33,7 +33,7 @@ Relayers therefore need to keep the preimages of the heights they intend to refe
 
 ## Trust assumptions
 
-The client is safe as long as at most a third of **every validator set it has stored** is faulty, for that set's whole trusting period. This is stronger than assuming that the chain's current validator set is honest.
+The client is safe as long as at most a third of **every validator set it has stored** is faulty, for that set's whole trusting period. This is stronger than assuming that the chain's current validator set is honest. For the client to stay unfrozen, the same must hold for two trusting periods, because misbehaviour evidence accepts trusted states up to that age (see "Misbehaviour").
 
 A stored consensus state remains a valid trusted state until `timestamp + trustingPeriod`, which can be up to 30 days, even after the chain's validator set has changed. The trusted overlap is counted against the validator set of that stored state, and the quorum against the validator list of the submitted header. The keys of an earlier validator set can therefore still update the client:
 
@@ -41,15 +41,17 @@ A stored consensus state remains a valid trusted state until `timestamp + trusti
 - Submitted against the 4-validator state, at a height that has no stored state and is at least 2 above it, the client stores the header. Proofs for commitments that the chain never wrote then pass against that state root.
 - Validators that have been voted out are in the same position for as long as a state that lists them is within its trusting period.
 
-Such a state cannot always be frozen permissionlessly:
+Anyone can freeze the client over such a state by submitting the canonical header at the forged height as `ConflictingHeaders` evidence, which proves a double sign. The trusted state of that header may be up to two trusting periods old. So even if the signers anchor the forged header on a state that is about to expire, that state stays usable as evidence for as long as the forged state verifies proofs, less at most `maxClockDrift`.
 
-- The canonical header at the forged height proves a double sign, but the client verifies every header against an unexpired trusted state below it. If the signers anchor the forged header on a state that is about to expire, with no state stored in between, the canonical header can no longer be verified once that state expires.
+Such a state still cannot always be frozen permissionlessly:
+
+- The evidence is a single header, verified against a stored state below it that is at most two trusting periods old. If the signers of the canonical header no longer have the required overlap with the validator set of any such state, the header cannot be verified and does not freeze the client.
 - `ConflictingConsensusStates` evidence compares only the timestamps and validator sets of two stored states, so it does not catch a forged state root.
-- The forged state then verifies proofs until its own trusting period ends. Only pausing or migrating the client stops it.
+- A forged state that is not frozen verifies proofs until its own trusting period ends. Only pausing or migrating the client stops it.
 
 Operating rules that follow:
 
-- Keep `trustingPeriod` as short as relaying allows. It bounds how long the keys of an earlier validator set can update the client.
+- Keep `trustingPeriod` as short as relaying allows. It bounds how long the keys of an earlier validator set can update the client and, at twice its length, how long they can freeze it.
 - After a large change of the validator set, migrate to a new client created from a recent state with `migrateClient`, instead of waiting for the earlier states to expire.
 - Compare each stored consensus state with the canonical chain, and pause the client (`PAUSER_ROLE`) on a mismatch until it is migrated.
 - Rate limit the applications that rely on the client. For an IFT token, the rate limit bounds what a forged state can mint.
