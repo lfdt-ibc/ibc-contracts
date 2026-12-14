@@ -10,7 +10,7 @@ interface IIFTErrors {
     /// @notice Receiver address cannot be empty
     error IFTEmptyReceiver();
 
-    /// @notice Transfer amount must be greater than zero
+    /// @notice Transfer or mint amount must be greater than zero
     error IFTZeroAmount();
 
     /// @notice No bridge registered for the given client ID
