@@ -1196,6 +1196,17 @@
   },
   {
     "type": "error",
+    "name": "IFTBridgeAlreadyRegistered",
+    "inputs": [
+      {
+        "name": "clientId",
+        "type": "string",
+        "internalType": "string"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "IFTBridgeNotFound",
     "inputs": [
       {
