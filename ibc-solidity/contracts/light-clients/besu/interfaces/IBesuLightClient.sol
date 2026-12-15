@@ -6,6 +6,13 @@ import { ILightClient } from "../../../interfaces/ILightClient.sol";
 /// @title IBesuLightClient
 /// @notice Interface for Besu BFT light clients.
 interface IBesuLightClient is ILightClient {
+    /// @notice Emitted when a consensus state is stored, at construction and on each successful client update.
+    /// @param revisionHeight The height of the stored consensus state.
+    /// @param consensusStateHash The stored `keccak256(abi.encode(IBesuLightClientMsgs.ConsensusState))` hash.
+    /// @param latestHeight The latest height of the client after the consensus state was stored.
+    // solhint-disable-next-line gas-indexed-events
+    event ConsensusStateStored(uint64 indexed revisionHeight, bytes32 consensusStateHash, uint64 latestHeight);
+
     /// @notice Emitted when two validly signed headers commit different consensus states at the same height.
     /// @dev The client is permanently frozen when this is emitted.
     /// @param revisionHeight The height at which the double sign occurred.

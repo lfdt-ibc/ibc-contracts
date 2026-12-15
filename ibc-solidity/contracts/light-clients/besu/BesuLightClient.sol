@@ -97,7 +97,9 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
         );
 
         clientState = initialClientState;
-        consensusStateHashes[latestHeight.revisionHeight] = keccak256(abi.encode(initialConsensusState));
+        bytes32 consensusStateHash = keccak256(abi.encode(initialConsensusState));
+        consensusStateHashes[latestHeight.revisionHeight] = consensusStateHash;
+        emit ConsensusStateStored(latestHeight.revisionHeight, consensusStateHash, latestHeight.revisionHeight);
     }
 
     /// @inheritdoc ILightClient
@@ -152,6 +154,7 @@ contract BesuLightClient is IBesuLightClient, IBesuLightClientErrors, ICS26Manag
         if (height > clientState.latestHeight.revisionHeight) {
             clientState.latestHeight.revisionHeight = height;
         }
+        emit ConsensusStateStored(height, newHash, clientState.latestHeight.revisionHeight);
 
         return ILightClientMsgs.UpdateResult.Update;
     }
