@@ -110,3 +110,25 @@ against 41.4 / 54.7 / 63.6 s on 14 Dec. Compare runs only within one session; th
 | Ed25519 | 23.6 | 26.6 | 21.4 | 27.5 | 21.5 | 24.5 | 19 | 25 | 5,460,898 | 1.00 | 1.00 |
 | ML-DSA-65 + Keccak | 34.6 | 34.9 | 32.6 | 34.9 | 31.0 | 32.0 | 28 | 32 | 76,055,736 | 13.93 | 1.47 |
 | ML-DSA-65 raw | 45.8 | 48.0 | 44.5 | 48.9 | 40.5 | 42.0 | 39 | 42 | 148,463,113 | 27.19 | 1.94 |
+
+## Real Hub headers vs the synthetic fixture (15 Dec 2026, run [49559833868](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49559833868))
+
+Sanity check of the synthetic fixtures: 10 real Cosmos Hub updates H -> H+100 (H = 34,339,483 ... 34,342,183, 300
+blocks apart) through main's existing `operator fixtures update-client`, interleaved one request at a time with a
+10 s gap with 10 requests on `fixtures/ed25519-n180-15.json`; same Ed25519 update-client ELF, groth16, private
+cluster. Real blocks, validator sets and staking params came from **https://cosmos-rpc.polkachu.com**
+(publicnode's `/status` reports an all-zero secp256k1 node key that tendermint-rs can't parse). All 20 fulfilled,
+no lookup errors, no overlap. Per-request data in [results/49559833868/real-hub.csv](results/49559833868/real-hub.csv).
+
+| | real Hub headers | synthetic ed25519-n180-15 |
+|---|---:|---:|
+| network time: median / min / max | 20.0 / 17 / 24 s | 18.5 / 17 / 21 s |
+| wall time: median / min / max | 73.3 / 70.8 / 78.1 s | 30.6 / 29.5 / 33.6 s |
+| prover gas | 7,874,958 - 7,894,827 | 7,889,039 |
+| cycles | 7,329,380 - 7,355,972 | 7,348,631 |
+| signatures verified | 15 on every request | 15 |
+
+Gas and cycles agree within -0.18% / +0.07%, and the network times overlap: the synthetic fixture is
+representative. Wall time differs because `fixtures update-client` spends ~50 s before submitting (RPC fetches and
+computing the verifying keys of all four SP1 programs for its genesis), against ~11 s for `operator bench`; the
+proving part is the same.
