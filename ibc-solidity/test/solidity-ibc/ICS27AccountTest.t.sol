@@ -10,6 +10,7 @@ import { IICS27Errors } from "../../contracts/errors/IICS27Errors.sol";
 
 import { ERC1967Proxy } from "@openzeppelin-contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import { ICS27Account } from "../../contracts/utils/ICS27Account.sol";
+import { Address } from "@openzeppelin-contracts/utils/Address.sol";
 import { Errors } from "@openzeppelin-contracts/utils/Errors.sol";
 
 contract ICS27AccountTest is Test {
@@ -22,7 +23,7 @@ contract ICS27AccountTest is Test {
         ERC1967Proxy accountProxy =
             new ERC1967Proxy(address(accountLogic), abi.encodeCall(ICS27Account.initialize, (ics27)));
 
-        ics27Account = ICS27Account(address(accountProxy));
+        ics27Account = ICS27Account(payable(address(accountProxy)));
         assertEq(ics27Account.ics27(), ics27, "ICS27 address should match");
     }
 
@@ -84,6 +85,21 @@ contract ICS27AccountTest is Test {
             address(ics27Account), abi.encodeCall(ICS27Account.executeBatch, (calls))
         );
 
+        // A call several frames below the target runs out of gas, directly and through the account calling itself
+        for (uint256 depth = 1; depth < 8; ++depth) {
+            bytes memory deepData = abi.encodeCall(TestCallContract.deepBurnGas, (depth));
+            vm.expectRevert(bytes(""));
+            vm.prank(ics27);
+            ics27Account.functionCall{ gas: 1_000_000 }(target, deepData);
+
+            calls[0] = IICS27AccountMsgs.Call({ target: target, data: deepData, value: 0 });
+            vm.expectRevert(bytes(""));
+            vm.prank(ics27);
+            ics27Account.functionCall{ gas: 1_000_000 }(
+                address(ics27Account), abi.encodeCall(ICS27Account.executeBatch, (calls))
+            );
+        }
+
         // Recipient of a transfer runs out of gas, through the account calling itself
         address payable burnGasRecipient = payable(address(new TestBurnGasRecipient()));
         vm.expectRevert(bytes(""));
@@ -91,6 +107,22 @@ contract ICS27AccountTest is Test {
         ics27Account.functionCall{ gas: 1_000_000 }(
             address(ics27Account), abi.encodeCall(ICS27Account.sendValue, (burnGasRecipient, 0))
         );
+    }
+
+    function testFuzz_success_receive(uint256 amount) public {
+        // Plain transfer
+        address sender = makeAddr("sender");
+        vm.deal(sender, amount);
+        vm.prank(sender);
+        (bool success,) = address(ics27Account).call{ value: amount }("");
+        assertTrue(success, "ICS27Account should receive ether");
+        assertEq(address(ics27Account).balance, amount, "ICS27Account balance should match amount");
+
+        // Ether paid back by a call of the account, like unwrapping WETH
+        address target = address(new TestCallContract());
+        vm.prank(address(ics27Account));
+        ics27Account.execute(target, abi.encodeCall(TestCallContract.refund, ()), amount);
+        assertEq(address(ics27Account).balance, amount, "ICS27Account balance should match amount after refund");
     }
 
     function testFuzz_success_sendValue(uint256 amount) public {
@@ -302,6 +334,11 @@ contract TestCallContract {
         return "mockedResponse";
     }
 
+    /// @dev Pays the received ether back to the caller
+    function refund() external payable {
+        Address.sendValue(payable(msg.sender), msg.value);
+    }
+
     function burnGas() external pure {
         while (true) { }
     }
@@ -309,6 +346,15 @@ contract TestCallContract {
     /// @dev Runs a call out of gas, whose empty revert data is bubbled up
     function nestedBurnGas() external view {
         this.burnGas();
+    }
+
+    /// @dev Runs a call `depth` frames below this one out of gas, whose empty revert data is bubbled up
+    function deepBurnGas(uint256 depth) external view {
+        if (depth == 1) {
+            this.burnGas();
+        } else {
+            this.deepBurnGas(depth - 1);
+        }
     }
 }
 

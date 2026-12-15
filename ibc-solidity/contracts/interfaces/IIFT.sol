@@ -8,6 +8,8 @@ import { IICS27GMP } from "./IICS27GMP.sol";
 
 /// @title IFT Interface
 /// @notice Interface for Interchain Fungible Token contracts
+/// @dev Amounts are base units and are minted one to one on the counterparty chain, without scaling, so paired tokens
+/// must use the same number of decimals on every chain.
 interface IIFT {
     /// @notice Emitted when a new IBC bridge is registered
     /// @param clientId The IBC client identifier on the local chain
@@ -51,6 +53,10 @@ interface IIFT {
 
     /// @notice Registers a new IBC bridge to a counterparty IFT contract
     /// @dev Only callable by the authority. Both sides must register before transfers can succeed.
+    /// @dev `counterpartyIFTAddress` is compared with the ICS27 packet sender as a raw string, so it must be in the
+    /// form that the counterparty's ICS27-GMP writes: the EIP-55 checksum form for EVM counterparties. In any other
+    /// form, such as lowercase, every inbound mint fails with `IFTUnauthorizedMint`.
+    /// @dev Reverts if `clientId` already has a bridge. To change a bridge, remove it first.
     /// @dev The client must already exist on the ICS26 router, otherwise the call reverts. The authority is
     /// responsible for checking that the client ID resolves to the intended light client.
     /// @param clientId The IBC client identifier on the local chain
@@ -84,6 +90,8 @@ interface IIFT {
 
     /// @notice Initiates a transfer with default timeout (15 minutes)
     /// @dev Burns tokens from the sender and sends a GMP packet to mint on the counterparty
+    /// @dev The timeout should be longer than the finality time of the light client that tracks this chain on the
+    /// counterparty. If that takes longer than the default, use the 4-argument `iftTransfer`.
     /// @param clientId The IBC client identifier over which the transfer is being made
     /// @param receiver The address of the receiver on the counterparty chain
     /// @param amount The amount of tokens to transfer

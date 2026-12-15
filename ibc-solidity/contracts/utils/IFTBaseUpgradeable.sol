@@ -42,6 +42,7 @@ abstract contract IFTBaseUpgradeable is
     /// @param _ics27Gmp The ICS27-GMP contract for sending cross-chain messages
     /// @param _iftBridges Mapping of client IDs to their bridge configurations
     /// @param _pendingTransfers Mapping of (clientId, sequence) to pending transfer info
+    /// @custom:storage-location erc7201:ibc.storage.IFT
     struct IFTBaseStorage {
         IICS27GMP _ics27Gmp;
         mapping(string clientId => IIFTMsgs.IFTBridge bridge) _iftBridges;
@@ -97,7 +98,10 @@ abstract contract IFTBaseUpgradeable is
         );
 
         IFTBaseStorage storage $ = _getIFTBaseStorage();
+        require(bytes($._iftBridges[clientId].clientId).length == 0, IFTBridgeAlreadyRegistered(clientId));
+
         // Reverts if the client does not exist, so that the client ID cannot be claimed by another light client later
+        // slither-disable-next-line unused-return
         IICS02Client($._ics27Gmp.ics26()).getClient(clientId);
 
         $._iftBridges[clientId] = IIFTMsgs.IFTBridge({
@@ -195,6 +199,8 @@ abstract contract IFTBaseUpgradeable is
 
     /// @inheritdoc IIFT
     function iftMint(address receiver, uint256 amount) external nonReentrant {
+        require(amount > 0, IFTZeroAmount());
+
         IFTBaseStorage storage $ = _getIFTBaseStorage();
 
         IICS27GMPMsgs.AccountIdentifier memory accountId = $._ics27Gmp.getAccountIdentifier(_msgSender());
