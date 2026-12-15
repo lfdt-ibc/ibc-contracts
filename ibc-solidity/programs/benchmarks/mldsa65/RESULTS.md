@@ -61,3 +61,52 @@ Run [49248661248](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/4924866
 | Ed25519 | 39.9 | 48.0 | 38.0 | 48.0 | 37.0 | 44.5 | 36 | 45 | 12,390,956 | 1.00 | 1.00 |
 | ML-DSA-65 + Keccak | 79.7 | 84.8 | 74.4 | 86.6 | 75.0 | 79.2 | 69 | 81 | 147,540,341 | 11.91 | 2.00 |
 | ML-DSA-65 raw | 118.3 | 126.9 | 114.3 | 130.6 | 109.0 | 117.8 | 106 | 121 | 267,584,646 | 21.60 | 2.96 |
+
+## Reduced validator sets (15 Dec 2026, run [49543837805](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49543837805))
+
+Same code, built from this branch (bench/mldsa65 at 2406a846). Fixtures from the Hub snapshot at height 34,323,399:
+N = 180 (all validators), N = 50 (top 50 by voting power, powers unchanged, ranks 51+ dropped, 89.48% of the
+power). Everyone signs (15 / 11 signatures), or the two largest validators are absent (38 at N = 50). 10 groth16
+requests per scheme, one at a time with a 10 s gap; all 90 fulfilled, no lookup errors, no overlap, network gas
+equal to the local execute on every request. Files in [results/49543837805](results/49543837805/).
+
+| N | sigs | scheme | median time to proof | gap to Ed25519 | network median | prover gas | gas x Ed25519 |
+|---:|---:|---|---:|---:|---:|---:|---:|
+| 180 | 15 | Ed25519 | 21.6 s | - | 19.0 s | 7.89M | 1.00 |
+| 180 | 15 | ML-DSA-65 + Keccak | 32.2 s | +10.6 s | 28.0 s | 65.72M | 8.33 |
+| 180 | 15 | ML-DSA-65 raw | 37.7 s | +16.1 s | 34.0 s | 94.29M | 11.95 |
+| 50 | 11 | Ed25519 | 21.3 s | - | 19.0 s | 2.93M | 1.00 |
+| 50 | 11 | ML-DSA-65 + Keccak | 23.9 s | +2.7 s | 21.5 s | 30.30M | 10.36 |
+| 50 | 11 | ML-DSA-65 raw | 26.6 s | +5.3 s | 24.0 s | 51.25M | 17.52 |
+| 50 | 38 | Ed25519 | 23.6 s | - | 21.5 s | 5.46M | 1.00 |
+| 50 | 38 | ML-DSA-65 + Keccak | 34.6 s | +11.1 s | 31.0 s | 76.06M | 13.93 |
+| 50 | 38 | ML-DSA-65 raw | 45.8 s | +22.3 s | 40.5 s | 148.46M | 27.19 |
+
+**Session drift.** The cluster was about 2x faster on 15 Dec than on 14 Dec: uc-n180-15 is the same
+workload as uc-15 (180 validators, 15 signatures, gas within 0.15%), but its medians were 21.6 / 32.2 / 37.7 s
+against 41.4 / 54.7 / 63.6 s on 14 Dec. Compare runs only within one session; the ML-DSA ratios to Ed25519
+(1.49 / 1.75 vs 1.32 / 1.54) are steadier than the absolute times.
+
+### cluster-uc-n180-15: N = 180, 15 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 21.6 | 26.2 | 19.4 | 26.5 | 19.0 | 22.5 | 16 | 23 | 7,889,039 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 32.2 | 34.9 | 30.7 | 35.1 | 28.0 | 32.5 | 26 | 33 | 65,721,971 | 8.33 | 1.49 |
+| ML-DSA-65 raw | 37.7 | 39.8 | 35.5 | 39.9 | 34.0 | 35.5 | 32 | 36 | 94,286,198 | 11.95 | 1.75 |
+
+### cluster-uc-n50-11: N = 50, 11 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 21.3 | 21.4 | 19.2 | 21.4 | 19.0 | 20.0 | 17 | 20 | 2,925,673 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 23.9 | 28.2 | 23.7 | 30.1 | 21.5 | 25.6 | 20 | 27 | 30,296,311 | 10.36 | 1.12 |
+| ML-DSA-65 raw | 26.6 | 28.6 | 26.4 | 28.6 | 24.0 | 25.5 | 23 | 26 | 51,252,816 | 17.52 | 1.25 |
+
+### cluster-uc-n50-38: N = 50, 38 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 23.6 | 26.6 | 21.4 | 27.5 | 21.5 | 24.5 | 19 | 25 | 5,460,898 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 34.6 | 34.9 | 32.6 | 34.9 | 31.0 | 32.0 | 28 | 32 | 76,055,736 | 13.93 | 1.47 |
+| ML-DSA-65 raw | 45.8 | 48.0 | 44.5 | 48.9 | 40.5 | 42.0 | 39 | 42 | 148,463,113 | 27.19 | 1.94 |
