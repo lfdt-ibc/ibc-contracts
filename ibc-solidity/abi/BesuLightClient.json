@@ -300,6 +300,31 @@
   },
   {
     "type": "event",
+    "name": "ConsensusStateStored",
+    "inputs": [
+      {
+        "name": "revisionHeight",
+        "type": "uint64",
+        "indexed": true,
+        "internalType": "uint64"
+      },
+      {
+        "name": "consensusStateHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
+      },
+      {
+        "name": "latestHeight",
+        "type": "uint64",
+        "indexed": false,
+        "internalType": "uint64"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "DoubleSign",
     "inputs": [
       {

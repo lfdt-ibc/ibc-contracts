@@ -45,8 +45,8 @@ These isolated transactions use the live Besu QBFT header and proof fixture in `
 
 | Operation | Gas | ABI calldata bytes |
 | --- | ---: | ---: |
-| Adjacent client update | 149,752 | 1,764 |
-| Non-adjacent client update | 149,790 | 1,764 |
+| Adjacent client update | 151,550 | 1,764 |
+| Non-adjacent client update | 151,588 | 1,764 |
 | Membership verification | 156,835 | 2,500 |
 | Non-membership verification | 169,150 | 2,404 |
 
@@ -56,12 +56,12 @@ These isolated transactions use headers and proofs produced in-process by the `Q
 
 | Validators | Client update gas | ABI calldata bytes |
 | ---: | ---: | ---: |
-| 4 | 155,186 | 1,924 |
-| 7 | 186,635 | 2,564 |
-| 16 | 280,799 | 4,484 |
-| 32 | 448,492 | 7,908 |
-| 64 | 784,269 | 14,724 |
-| 100 | 1,163,206 | 22,372 |
+| 4 | 156,983 | 1,924 |
+| 7 | 188,433 | 2,564 |
+| 16 | 282,597 | 4,484 |
+| 32 | 450,291 | 7,908 |
+| 64 | 786,070 | 14,724 |
+| 100 | 1,165,009 | 22,372 |
 
 Membership verification against a world state trie with the given number of accounts (router included) and a router storage trie with the given number of commitments plus the ERC-1967 implementation slot.
 
