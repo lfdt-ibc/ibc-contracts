@@ -16,6 +16,7 @@ alloy-sol-types = { workspace = true }
 prost      = { workspace = true }
 
 tracing = { workspace = true }
+anyhow  = { workspace = true, features = ["std"] }
 
 ibc-proto                   = { workspace = true }
 ibc-core-commitment-types   = { workspace = true }

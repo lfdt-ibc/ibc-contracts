@@ -23,6 +23,8 @@ pub enum Commands {
     Fixtures(fixtures::Cmd),
     /// Convert Solana misbehaviour from protobuf to Borsh format (stdin → stdout)
     SolanaMisbehaviourToBorsh,
+    /// Benchmark the update-client program on fixtures read from files.
+    Bench(bench::Cmd),
 }
 
 /// The trust options for client operations.
@@ -265,4 +267,89 @@ fn parse_trust_threshold(input: &str) -> anyhow::Result<TrustThreshold> {
 
 fn parse_proof_type(input: &str) -> anyhow::Result<SupportedZkAlgorithm> {
     Ok(SupportedZkAlgorithm::from_str(input)?)
+}
+
+/// The cli interface for `operator bench`.
+pub mod bench {
+    use super::Parser;
+    use std::path::PathBuf;
+
+    /// Benchmark the update-client program on fixture files: execute locally (cycles, prover gas,
+    /// syscalls, signatures verified), then optionally send timed prove requests.
+    #[derive(Clone, Parser)]
+    #[command(about = "Benchmark the update-client program on fixtures read from files")]
+    pub struct Cmd {
+        /// The subcommand to run.
+        #[command(subcommand)]
+        pub command: Cmds,
+    }
+
+    /// The bench subcommands.
+    #[derive(Clone, Parser)]
+    pub enum Cmds {
+        /// Generate benchmark fixtures (Ed25519 and ML-DSA-65 light blocks for a validator snapshot).
+        Fixtures(FixturesCmd),
+        /// Benchmark the update-client program.
+        UpdateClient(BenchArgs),
+        /// Print what the prover network reports for a request (read-only).
+        Lookup(LookupCmd),
+    }
+
+    /// Arguments of `operator bench fixtures`.
+    #[derive(Clone, Parser)]
+    pub struct FixturesCmd {
+        /// The validator snapshot (`cosmoshub-validators.json`).
+        #[clap(long)]
+        pub snapshot: PathBuf,
+        /// Output directory.
+        #[clap(long)]
+        pub out_dir: PathBuf,
+        /// For each k, one fixture per scheme with exactly the k largest validators absent from
+        /// the target commit, named after the signature count the verifier replay gives.
+        #[clap(long, value_delimiter = ',', default_value = "0,2")]
+        pub top_absent: Vec<usize>,
+    }
+
+    /// Arguments of `operator bench lookup`.
+    #[derive(Clone, Parser)]
+    pub struct LookupCmd {
+        /// The request ID (0x-prefixed hex).
+        pub request_id: String,
+        /// Look the request up on the private (reserved) cluster.
+        #[clap(long, default_value = "false")]
+        pub private_cluster: bool,
+    }
+
+    /// Arguments of `operator bench update-client`.
+    #[derive(Clone, Parser)]
+    pub struct BenchArgs {
+        /// A configuration to benchmark, `<ELF>=<FIXTURE>`; repeat to interleave several.
+        #[clap(long, required = true)]
+        pub run: Vec<String>,
+        /// Only execute locally; send no prove requests.
+        #[clap(long)]
+        pub execute_only: bool,
+        /// Prove requests per configuration (sent round-robin over the --run configurations).
+        #[clap(long, default_value_t = 10)]
+        pub requests: usize,
+        /// Seconds to pause after one request's proof (or failure) before sending the next.
+        /// Requests are strictly sequential: never two on the cluster at once.
+        #[clap(long, default_value_t = 10)]
+        pub gap: u64,
+        /// Seconds to wait for one proof before recording it as failed.
+        #[clap(long, default_value_t = 3600)]
+        pub proof_timeout: u64,
+        /// Output directory.
+        #[clap(long, default_value = "bench-results")]
+        pub out_dir: PathBuf,
+        /// Base name of the output files (`<name>.execute.csv`, `<name>.prove.csv`, ...).
+        #[clap(long, default_value = "bench")]
+        pub name: String,
+        /// The proof type (groth16 or plonk).
+        #[clap(long, short = 'p', value_parser = super::parse_proof_type, default_value = "groth16")]
+        pub proof_type: super::SupportedZkAlgorithm,
+        /// Prove on the private (reserved) cluster.
+        #[clap(long, default_value = "false")]
+        pub private_cluster: bool,
+    }
 }
