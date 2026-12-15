@@ -1,7 +1,15 @@
 #!/usr/bin/env bash
 # ML-DSA-65 vs Ed25519 benchmark of the SP1 update-client program. See README.md.
 #
-#   bench.sh setup     fetch and patch the dependencies into deps/ (gitignored)
+#   bench.sh setup            fetch and patch the dependencies into deps/ (gitignored)
+#   bench.sh build            setup, the three update-client ELFs (elfs/) and the operator
+#   bench.sh execute          local execute at 15 and 63 signatures -> out/uc-{15,63}.*
+#   bench.sh cluster uc-15    3 schemes x 10 groth16 requests on the private cluster, one at a
+#   bench.sh cluster uc-63    time with a 10 s gap -> out/cluster-uc-{15,63}.* (needs NETWORK_PRIVATE_KEY)
+#
+# Env: OUT_DIR (default out/), OPERATOR (default <repo>/target/release/operator), FORCE=1 to
+# overwrite earlier cluster results. With GITHUB_STEP_SUMMARY set, the summary tables are
+# appended to it.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -64,7 +72,61 @@ setup() {
   fi
 }
 
+ROOT="$(cd "$HERE/../../../.." && pwd)"
+ELFS="$HERE/elfs"
+FIXTURES="$HERE/fixtures"
+OUT="${OUT_DIR:-$HERE/out}"
+OPERATOR="${OPERATOR:-$ROOT/target/release/operator}"
+PKG=sp1-ics07-tendermint-update-client
+
+# The three update-client ELFs (Ed25519 = the default build) and the operator.
+build() {
+  setup
+  local prove
+  prove="$(command -v cargo-prove >/dev/null 2>&1 && echo cargo-prove || echo "$HOME/.sp1/bin/cargo-prove")"
+  mkdir -p "$ELFS"
+  (
+    cd "$ROOT/ibc-solidity/programs/sp1-programs"
+    "$prove" prove build -p $PKG --elf-name $PKG --output-directory "$ELFS" --locked
+    "$prove" prove build -p $PKG --features mldsa65 --elf-name $PKG-mldsa65-raw --output-directory "$ELFS" --locked
+    "$prove" prove build -p $PKG --features mldsa65-keccak-precompile --elf-name $PKG-mldsa65-keccak --output-directory "$ELFS" --locked
+  )
+  (cd "$ROOT" && cargo build --release --locked -p sp1-ics07-tendermint-operator)
+}
+
+# operator bench update-client for one signature count; extra arguments are passed through.
+bench() {
+  local n=$1 name=$2
+  shift 2
+  for f in "$OPERATOR" "$ELFS/$PKG" "$ELFS/$PKG-mldsa65-keccak" "$ELFS/$PKG-mldsa65-raw" \
+    "$FIXTURES/ed25519-$n.json" "$FIXTURES/mldsa65-$n.json"; do
+    [[ -f $f ]] || { echo "error: missing $f (run: bench.sh build)" >&2; exit 1; }
+  done
+  "$OPERATOR" bench update-client --out-dir "$OUT" --name "$name" \
+    --run "$ELFS/$PKG=$FIXTURES/ed25519-$n.json" \
+    --run "$ELFS/$PKG-mldsa65-keccak=$FIXTURES/mldsa65-$n.json" \
+    --run "$ELFS/$PKG-mldsa65-raw=$FIXTURES/mldsa65-$n.json" "$@"
+  if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$OUT/$name.summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+}
+
+cluster() {
+  local run=${1:-}
+  case "$run" in
+    uc-15) n=15 ;;
+    uc-63) n=63 ;;
+    *) echo "usage: bench.sh cluster uc-15|uc-63" >&2; exit 2 ;;
+  esac
+  [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
+  [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
+    || { echo "error: $OUT/cluster-$run.prove.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
+  echo "cluster-$run: 3 schemes x 10 groth16 requests on the private cluster, one at a time, 10 s gap"
+  bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10 --gap 10
+}
+
 case "${1:-}" in
   setup) setup ;;
-  *) sed -n '2,5p' "$0"; exit 2 ;;
+  build) build ;;
+  execute) bench 15 uc-15 --execute-only && bench 63 uc-63 --execute-only ;;
+  cluster) cluster "${2:-}" ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
 esac
