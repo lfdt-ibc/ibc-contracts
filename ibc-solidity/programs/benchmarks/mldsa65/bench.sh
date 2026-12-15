@@ -4,8 +4,10 @@
 #   bench.sh setup            fetch and patch the dependencies into deps/ (gitignored)
 #   bench.sh build            setup, the three update-client ELFs (elfs/) and the operator
 #   bench.sh execute          local execute at 15 and 63 signatures -> out/uc-{15,63}.*
-#   bench.sh cluster uc-15    3 schemes x 10 groth16 requests on the private cluster, one at a
-#   bench.sh cluster uc-63    time with a 10 s gap -> out/cluster-uc-{15,63}.* (needs NETWORK_PRIVATE_KEY)
+#   bench.sh cluster <run>    3 schemes x 10 groth16 requests on the private cluster, one at a
+#                             time with a 10 s gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
+#     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
+#           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
 #
 # Env: OUT_DIR (default out/), OPERATOR (default <repo>/target/release/operator), FORCE=1 to
 # overwrite earlier cluster results. With GITHUB_STEP_SUMMARY set, the summary tables are
@@ -109,13 +111,13 @@ bench() {
   if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$OUT/$name.summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
 }
 
+# Cluster runs: name -> fixture suffix (fixtures/{ed25519,mldsa65}-<suffix>.json).
+CLUSTER_RUNS="uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
+
 cluster() {
-  local run=${1:-}
-  case "$run" in
-    uc-15) n=15 ;;
-    uc-63) n=63 ;;
-    *) echo "usage: bench.sh cluster uc-15|uc-63" >&2; exit 2 ;;
-  esac
+  local run=${1:-} n
+  [[ " $CLUSTER_RUNS " == *" $run "* ]]     || { echo "usage: bench.sh cluster <run>, run one of: $CLUSTER_RUNS" >&2; exit 2; }
+  n=${run#uc-}
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
     || { echo "error: $OUT/cluster-$run.prove.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
@@ -128,5 +130,5 @@ case "${1:-}" in
   build) build ;;
   execute) bench 15 uc-15 --execute-only && bench 63 uc-63 --execute-only ;;
   cluster) cluster "${2:-}" ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
 esac

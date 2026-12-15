@@ -326,6 +326,8 @@ pub struct GenParams<'a> {
     /// For each value k, one fixture per scheme in which exactly the k largest validators are
     /// absent from the target commit; files are named after the replayed signature count.
     pub top_absent: Vec<usize>,
+    /// Inserted between the scheme and the signature count in fixture names, e.g. `n100-`.
+    pub name_prefix: String,
 }
 
 /// Generate the fixtures: for each scheme and each k in `top_absent`, a skipping update
@@ -413,7 +415,7 @@ pub fn generate(p: &GenParams<'_>) -> Result<Vec<BenchFixture>> {
                 voting_power_source: source.clone(),
             };
             let count = fixture.replay_signatures_verified()?;
-            fixture.name = format!("{}-{count}", scheme.label());
+            fixture.name = format!("{}-{}{count}", scheme.label(), p.name_prefix);
             fixture.expected_signatures_verified = count;
             let path = p.out_dir.join(format!("{}.json", fixture.name));
             std::fs::write(&path, serde_json::to_vec(&fixture)?)?;

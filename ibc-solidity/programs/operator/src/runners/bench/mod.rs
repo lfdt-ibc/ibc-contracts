@@ -54,6 +54,7 @@ pub fn run_fixtures(args: &FixturesCmd) -> Result<()> {
         snapshot: &args.snapshot,
         out_dir: &args.out_dir,
         top_absent: args.top_absent.clone(),
+        name_prefix: args.name_prefix.clone(),
     })?;
     for f in &fixtures {
         println!(

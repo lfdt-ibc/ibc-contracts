@@ -308,6 +308,10 @@ pub mod bench {
         /// the target commit, named after the signature count the verifier replay gives.
         #[clap(long, value_delimiter = ',', default_value = "0,2")]
         pub top_absent: Vec<usize>,
+        /// Inserted between the scheme and the signature count in fixture names
+        /// (e.g. `n100-` gives `mldsa65-n100-14.json`).
+        #[clap(long, default_value = "")]
+        pub name_prefix: String,
     }
 
     /// Arguments of `operator bench lookup`.
