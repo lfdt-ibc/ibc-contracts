@@ -1,0 +1,136 @@
+diff --git a/config/Cargo.toml b/config/Cargo.toml
+index d255612..a8714ff 100644
+--- a/config/Cargo.toml
++++ b/config/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name       = "tendermint-config"
+-version    = "0.41.0" # Also update depending crates (rpc, light-node, ..) when bumping this.
++version    = "0.40.4" # Also update depending crates (rpc, light-node, ..) when bumping this.
+ license    = "Apache-2.0"
+ homepage   = "https://www.tendermint.com/"
+ repository = "https://github.com/informalsystems/tendermint-rs/tree/main/tendermint"
+@@ -25,7 +25,7 @@ all-features = true
+ rustdoc-args = ["--cfg", "docsrs"]
+ 
+ [dependencies]
+-tendermint = { version = "0.41.0", default-features = false, features = ["rust-crypto"], path = "../tendermint" }
++tendermint = { version = "0.40.4", default-features = false, features = ["rust-crypto"], path = "../tendermint" }
+ flex-error = { version = "0.4.4", default-features = false }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+diff --git a/light-client-verifier/Cargo.toml b/light-client-verifier/Cargo.toml
+index d07fb63..f10ad4c 100644
+--- a/light-client-verifier/Cargo.toml
++++ b/light-client-verifier/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name       = "tendermint-light-client-verifier"
+-version    = "0.41.0"
++version    = "0.40.4"
+ edition    = "2021"
+ rust-version = "1.82"
+ license    = "Apache-2.0"
+@@ -29,7 +29,7 @@ rust-crypto = ["tendermint/rust-crypto"]
+ mldsa65 = ["rust-crypto", "tendermint/mldsa65"]
+ 
+ [dependencies]
+-tendermint = { version = "0.41.0", path = "../tendermint", default-features = false }
++tendermint = { version = "0.40.4", path = "../tendermint", default-features = false }
+ 
+ derive_more = { version = "0.99.5", default-features = false, features = ["display"] }
+ serde = { version = "1.0.106", default-features = false }
+diff --git a/proto/Cargo.toml b/proto/Cargo.toml
+index 9634f38..671a3c5 100644
+--- a/proto/Cargo.toml
++++ b/proto/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name       = "tendermint-proto"
+-version    = "0.41.0"
++version    = "0.40.4"
+ authors    = ["Informal Systems <hello@informal.systems>"]
+ edition    = "2021"
+ rust-version = "1.82"
+@@ -27,7 +27,7 @@ parity-scale-codec = ["dep:parity-scale-codec", "dep:scale-info"]
+ all-features = true
+ 
+ [dependencies]
+-prost = { version = "0.14.3", default-features = false, features = ["derive"] }
++prost = { version = "0.13", default-features = false, features = ["derive"] }
+ bytes = { version = "1.0", default-features = false, features = ["serde"]}
+ serde = { version = "1.0", default-features = false, features = ["derive"] }
+ serde_bytes = { version = "0.11", default-features = false, features = ["alloc"] }
+diff --git a/proto/src/google/protobuf/any.rs b/proto/src/google/protobuf/any.rs
+index e921889..c9f5b14 100644
+--- a/proto/src/google/protobuf/any.rs
++++ b/proto/src/google/protobuf/any.rs
+@@ -115,10 +115,13 @@ impl Any {
+             }
+         }
+ 
+-        Err(DecodeError::new_unexpected_type_url(
+-            actual_type_url,
+-            expected_type_url,
+-        ))
++        // bench/mldsa compat: prost 0.13 has no DecodeError::new_unexpected_type_url.
++        let mut err = DecodeError::new(format!(
++            "expected type URL: \"{}\" (got: \"{}\")",
++            expected_type_url, actual_type_url
++        ));
++        err.push("unexpected type URL", "type_url");
++        Err(err)
+     }
+ }
+ 
+diff --git a/tendermint/Cargo.toml b/tendermint/Cargo.toml
+index 00a69ae..ffe53c6 100644
+--- a/tendermint/Cargo.toml
++++ b/tendermint/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name       = "tendermint"
+-version    = "0.41.0" # Also update depending crates (rpc, light-node, etc..) when bumping this .
++version    = "0.40.4" # Also update depending crates (rpc, light-node, etc..) when bumping this .
+ license    = "Apache-2.0"
+ homepage   = "https://www.tendermint.com/"
+ repository = "https://github.com/informalsystems/tendermint-rs/tree/main/tendermint"
+@@ -36,7 +36,7 @@ ed25519 = { version = "2", default-features = false, features = ["alloc"] }
+ futures = { version = "0.3", default-features = false }
+ num-traits = { version = "0.2", default-features = false }
+ once_cell = { version = "1.3", default-features = false }
+-prost = { version = "0.14.3", default-features = false }
++prost = { version = "0.13", default-features = false }
+ serde = { version = "1", default-features = false, features = ["derive"] }
+ serde_json = { version = "1", default-features = false, features = ["alloc"] }
+ serde_bytes = { version = "0.11", default-features = false }
+@@ -45,7 +45,7 @@ signature = { version = "3", optional = true, default-features = false, features
+ ml-dsa = { version = "0.1.2", optional = true, default-features = false }
+ subtle = { version = "2", default-features = false }
+ subtle-encoding = { version = "0.5", default-features = false, features = ["bech32-preview"] }
+-tendermint-proto = { version = "0.41.0", default-features = false, path = "../proto" }
++tendermint-proto = { version = "0.40.4", default-features = false, path = "../proto" }
+ time = { version = "0.3", default-features = false, features = ["macros", "parsing"] }
+ zeroize = { version = "1.1", default-features = false, features = ["zeroize_derive", "alloc"] }
+ flex-error = { version = "0.4.4", default-features = false }
+diff --git a/testgen/Cargo.toml b/testgen/Cargo.toml
+index dd0319b..2adbc30 100644
+--- a/testgen/Cargo.toml
++++ b/testgen/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name        = "tendermint-testgen"
+-version     = "0.41.0"
++version     = "0.40.4"
+ authors     = ["Informal Systems <hello@informal.systems>"]
+ edition     = "2021"
+ rust-version = "1.82"
+@@ -17,7 +17,7 @@ description = """
+     """
+ 
+ [dependencies]
+-tendermint = { version = "0.41.0", path = "../tendermint", features = ["clock"] }
++tendermint = { version = "0.40.4", path = "../tendermint", features = ["clock"] }
+ serde = { version = "1", default-features = false, features = ["derive"] }
+ serde_json = { version = "1", default-features = false, features = ["std"] }
+ ed25519-consensus = { version = "2", default-features = false }
