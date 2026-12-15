@@ -13,6 +13,10 @@
 #![no_main]
 sp1_zkvm::entrypoint!(main);
 
+// bench/mldsa65: linked only to enable the KECCAK_PERMUTE route of the patched keccak.
+#[cfg(feature = "mldsa65-keccak-precompile")]
+use keccak as _;
+
 use alloy_sol_types::SolValue;
 use ibc_client_tendermint::types::Header;
 use ibc_eureka_solidity_types::msgs::{

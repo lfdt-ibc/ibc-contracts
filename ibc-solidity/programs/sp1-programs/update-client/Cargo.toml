@@ -24,3 +24,10 @@ ibc-primitives                   = { workspace = true }
 ibc-proto                        = { workspace = true }
 sha2                             = { workspace = true }
 alloy-sol-types                  = { workspace = true }
+keccak = { version = "0.2", optional = true, features = ["sp1-precompile"] }
+
+[features]
+# bench/mldsa65: accept ML-DSA-65 validator keys (pure ML-DSA-65 verification, no precompile).
+mldsa65 = ["tendermint-light-client-verifier/mldsa65"]
+# ML-DSA-65 with SHAKE routed through SP1's KECCAK_PERMUTE precompile (patched keccak 0.2).
+mldsa65-keccak-precompile = ["mldsa65", "dep:keccak"]
