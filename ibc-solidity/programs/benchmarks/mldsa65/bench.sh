@@ -8,6 +8,8 @@
 #                             time with a 10 s gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
+#   bench.sh real-hub         10 real Hub updates (H -> H+100, operator fixtures update-client) interleaved
+#                             with 10 synthetic ed25519-n180-15 requests -> out/real-hub/real-hub.csv
 #
 # Env: OUT_DIR (default out/), OPERATOR (default <repo>/target/release/operator), FORCE=1 to
 # overwrite earlier cluster results. With GITHUB_STEP_SUMMARY set, the summary tables are
@@ -125,10 +127,50 @@ cluster() {
   bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10 --gap 10
 }
 
+# Real Hub headers through the existing `operator fixtures update-client` vs the synthetic fixture
+# ed25519-n180-15, interleaved one request at a time with a 10 s gap (10 real + 10 synthetic).
+# Real blocks come from REAL_HUB_RPC (default polkachu: publicnode's /status reports an all-zero
+# secp256k1 node key that tendermint-rs can't parse, so the operator fails there before proving).
+real_hub() {
+  [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
+  export TENDERMINT_RPC_URL=${REAL_HUB_RPC:-https://cosmos-rpc.polkachu.com}
+  local o="$OUT/real-hub" py="python3 -I $HERE/real_hub.py" rel=ibc-solidity/programs/sp1-programs
+  local sp1="$ROOT/$rel/target/elf-compilation/riscv64im-succinct-zkvm-elf/release/sp1-ics07-tendermint"
+  mkdir -p "$o"
+  (cd "$ROOT/$rel" && for p in membership uc-and-membership misbehaviour; do
+    "${PROVE:-$HOME/.sp1/bin/cargo-prove}" prove build -p "sp1-ics07-tendermint-$p" --locked; done)
+  echo "kind,height_pair,request_id,explorer_url,wall_seconds,network_seconds,gas,cycles,signatures_verified,block_source" > "$o/real-hub.csv"
+  local first=1 h t0 id sigs
+  for h in $($py heights); do
+    for kind in real synthetic; do
+      [[ $first == 1 ]] || sleep 10; first=0
+      t0=$(date +%s.%N)
+      if [[ $kind == real ]]; then
+        sigs=$($py replay "$h")
+        (cd "$ROOT" && RUST_LOG=info "$OPERATOR" fixtures update-client \
+          --trusted-block "$h" --target-block $((h + 100)) --private-cluster -p groth16 -o "$o/real-$h.json" \
+          --update-client-path "$ELFS/$PKG" --membership-path "$sp1-membership" \
+          --uc-and-membership-path "$sp1-uc-and-membership" --misbehaviour-path "$sp1-misbehaviour") > "$o/real-$h.log" 2>&1 || true
+        id=$(grep -oE 'Created request 0x[0-9a-f]{64}' "$o/real-$h.log" | head -1 | cut -d' ' -f3 || true)
+      else
+        hh=$h h=34323399 sigs=15
+        RUST_LOG=info "$OPERATOR" bench update-client --private-cluster -p groth16 --requests 1 --out-dir "$o" --name "synthetic-$t0" \
+          --run "$ELFS/$PKG=$FIXTURES/ed25519-n180-15.json" > "$o/synthetic-$t0.log" 2>&1 || true
+        id=$(grep -oE 'Created request 0x[0-9a-f]{64}' "$o/synthetic-$t0.log" | head -1 | cut -d' ' -f3 || true)
+      fi
+      local wall; wall=$(printf %.1f "$(echo "$(date +%s.%N) - $t0" | bc)")
+      [[ -n $id ]] && "$OPERATOR" bench lookup "$id" --private-cluster > "$o/lookup-$id.json" 2>&1 || true
+      $py row "$kind" "$h" "$o/lookup-$id.json" "$wall" "$sigs" "$id" | tee -a "$o/real-hub.csv"
+      [[ $kind == synthetic ]] && h=$hh
+    done
+  done
+}
+
 case "${1:-}" in
   setup) setup ;;
   build) build ;;
   execute) bench 15 uc-15 --execute-only && bench 63 uc-63 --execute-only ;;
   cluster) cluster "${2:-}" ;;
-  *) sed -n '2,15p' "$0"; exit 2 ;;
+  real-hub) real_hub ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
