@@ -132,3 +132,70 @@ Gas and cycles agree within -0.18% / +0.07%, and the network times overlap: the 
 representative. Wall time differs because `fixtures update-client` spends ~50 s before submitting (RPC fetches and
 computing the verifying keys of all four SP1 programs for its genesis), against ~11 s for `operator bench`; the
 proving part is the same.
+
+## Repeat of the reduced-set runs with no gap (16 Dec 2026, run [49700907994](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49700907994))
+
+Same three runs and fixtures as run 49543837805, in the same order, but with **no gap** between requests: the next
+request is submitted as soon as the previous proof has arrived and been looked up (about 0.03 s later). All runs
+before this one (up to 49559833868) used a 10 s gap. Requests were still strictly one at a time. All 90 fulfilled,
+no lookup errors, no overlap, network gas equal to the local execute on every request. Files in
+[results/49700907994](results/49700907994/).
+
+| N | sigs | scheme | median time to proof | gap to Ed25519 | network median | prover gas | gas x Ed25519 |
+|---:|---:|---|---:|---:|---:|---:|---:|
+| 180 | 15 | Ed25519 | 20.3 s | - | 18.5 s | 7.89M | 1.00 |
+| 180 | 15 | ML-DSA-65 + Keccak | 30.4 s | +10.2 s | 27.0 s | 65.72M | 8.33 |
+| 180 | 15 | ML-DSA-65 raw | 36.4 s | +16.1 s | 32.5 s | 94.29M | 11.95 |
+| 50 | 11 | Ed25519 | 21.0 s | - | 18.5 s | 2.93M | 1.00 |
+| 50 | 11 | ML-DSA-65 + Keccak | 23.6 s | +2.6 s | 22.0 s | 30.30M | 10.36 |
+| 50 | 11 | ML-DSA-65 raw | 28.3 s | +7.3 s | 24.5 s | 51.25M | 17.52 |
+| 50 | 38 | Ed25519 | 23.4 s | - | 21.0 s | 5.46M | 1.00 |
+| 50 | 38 | ML-DSA-65 + Keccak | 34.7 s | +11.3 s | 31.0 s | 76.06M | 13.93 |
+| 50 | 38 | ML-DSA-65 raw | 46.0 s | +22.6 s | 40.0 s | 148.46M | 27.19 |
+
+### cluster-uc-n180-15: N = 180, 15 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 20.3 | 23.2 | 19.1 | 23.2 | 18.5 | 20.5 | 17 | 21 | 7,889,039 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 30.4 | 31.6 | 28.3 | 32.5 | 27.0 | 28.0 | 24 | 28 | 65,721,971 | 8.33 | 1.50 |
+| ML-DSA-65 raw | 36.4 | 41.7 | 33.4 | 43.6 | 32.5 | 37.6 | 29 | 39 | 94,286,198 | 11.95 | 1.80 |
+
+### cluster-uc-n50-11: N = 50, 11 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 21.0 | 22.1 | 18.9 | 23.0 | 18.5 | 20.0 | 17 | 20 | 2,925,673 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 23.6 | 30.1 | 23.5 | 33.8 | 22.0 | 27.4 | 20 | 31 | 30,296,311 | 10.36 | 1.13 |
+| ML-DSA-65 raw | 28.3 | 32.3 | 26.2 | 32.3 | 24.5 | 29.0 | 23 | 29 | 51,252,816 | 17.52 | 1.35 |
+
+### cluster-uc-n50-38: N = 50, 38 signatures
+
+| scheme | ours: median | p95 | min | max | network: median | p95 | min | max | gas (= local) | gas x Ed25519 | time x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 23.4 | 25.6 | 21.3 | 25.7 | 21.0 | 23.5 | 18 | 24 | 5,460,898 | 1.00 | 1.00 |
+| ML-DSA-65 + Keccak | 34.7 | 34.7 | 34.6 | 34.7 | 31.0 | 31.5 | 30 | 32 | 76,055,736 | 13.93 | 1.48 |
+| ML-DSA-65 raw | 46.0 | 47.0 | 44.9 | 47.1 | 40.0 | 40.5 | 39 | 41 | 148,463,113 | 27.19 | 1.97 |
+
+### Session drift (medians, our time / network time)
+
+Start times (UTC): run 49248661248 cluster-uc-15 Mon 14 Dec 09:10 (10 s gap); run 49543837805 Tue 15 Dec 13:04 /
+13:25 / 13:43 (10 s gap); this run Wed 16 Dec 02:40 / 02:55 / 03:08 (no gap). The 14 Dec run is the 180-validator,
+15-signature workload from the earlier snapshot (gas within 0.15%).
+
+| N / sigs | scheme | Mon 14 Dec | Tue 15 Dec | Wed 16 Dec | 16 vs 15 Dec | time x Ed25519: 14 / 15 / 16 Dec |
+|---|---|---:|---:|---:|---:|---:|
+| 180 / 15 | Ed25519 | 41.4 / 39.0 | 21.6 / 19.0 | 20.3 / 18.5 | 0.94 | 1.00 / 1.00 / 1.00 |
+| 180 / 15 | ML-DSA-65 + Keccak | 54.7 / 51.5 | 32.2 / 28.0 | 30.4 / 27.0 | 0.95 | 1.32 / 1.49 / 1.50 |
+| 180 / 15 | ML-DSA-65 raw | 63.6 / 59.0 | 37.7 / 34.0 | 36.4 / 32.5 | 0.97 | 1.54 / 1.75 / 1.80 |
+| 50 / 11 | Ed25519 | - | 21.3 / 19.0 | 21.0 / 18.5 | 0.99 | - / 1.00 / 1.00 |
+| 50 / 11 | ML-DSA-65 + Keccak | - | 23.9 / 21.5 | 23.6 / 22.0 | 0.99 | - / 1.12 / 1.13 |
+| 50 / 11 | ML-DSA-65 raw | - | 26.6 / 24.0 | 28.3 / 24.5 | 1.06 | - / 1.25 / 1.35 |
+| 50 / 38 | Ed25519 | - | 23.6 / 21.5 | 23.4 / 21.0 | 0.99 | - / 1.00 / 1.00 |
+| 50 / 38 | ML-DSA-65 + Keccak | - | 34.6 / 31.0 | 34.7 / 31.0 | 1.00 | - / 1.47 / 1.48 |
+| 50 / 38 | ML-DSA-65 raw | - | 45.8 / 40.5 | 46.0 / 40.0 | 1.00 | - / 1.94 / 1.97 |
+
+Tue 15 Dec and Wed 16 Dec agree within about 6% in absolute time at a different time of day and with or without
+the 10 s gap; the ratios to Ed25519 agree within about 0.1. Mon 14 Dec was about twice as slow in absolute
+time, while its ratios (1.32 / 1.54) moved much less than the times did. Compare absolute times only within a
+session; the ratios to Ed25519 are the steadier measure.
