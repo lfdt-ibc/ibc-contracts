@@ -336,9 +336,10 @@ pub mod bench {
         /// Prove requests per configuration (sent round-robin over the --run configurations).
         #[clap(long, default_value_t = 10)]
         pub requests: usize,
-        /// Seconds to pause after one request's proof (or failure) before sending the next.
-        /// Requests are strictly sequential: never two on the cluster at once.
-        #[clap(long, default_value_t = 10)]
+        /// Seconds to pause after one request's proof (or failure) before sending the next
+        /// (default 0: the next request goes out as soon as the previous one is done).
+        /// Requests are strictly sequential either way: never two on the cluster at once.
+        #[clap(long, default_value_t = 0)]
         pub gap: u64,
         /// Seconds to wait for one proof before recording it as failed.
         #[clap(long, default_value_t = 3600)]

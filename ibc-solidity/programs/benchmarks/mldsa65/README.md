@@ -33,7 +33,7 @@ export NETWORK_PRIVATE_KEY=0x...
 ./bench.sh cluster uc-63
 ```
 
-Cluster requests are strictly one at a time (send, wait for the proof, 10 s gap, next), round-robin
+Cluster requests are strictly one at a time (send, wait for the proof, next; no gap), round-robin
 Ed25519 -> Keccak -> raw. Each run writes `<name>.execute.csv`, `<name>.prove.csv` (request ID, explorer
 link, our time to proof, and the network's own gas, cycles and timestamps) and a `<name>.summary.md` table.
 

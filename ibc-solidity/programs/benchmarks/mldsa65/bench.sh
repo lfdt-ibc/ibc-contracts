@@ -5,7 +5,7 @@
 #   bench.sh build            setup, the three update-client ELFs (elfs/) and the operator
 #   bench.sh execute          local execute at 15 and 63 signatures -> out/uc-{15,63}.*
 #   bench.sh cluster <run>    3 schemes x 10 groth16 requests on the private cluster, one at a
-#                             time with a 10 s gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
+#                             time, no gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
 #   bench.sh real-hub         10 real Hub updates (H -> H+100, operator fixtures update-client) interleaved
@@ -123,12 +123,12 @@ cluster() {
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
     || { echo "error: $OUT/cluster-$run.prove.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
-  echo "cluster-$run: 3 schemes x 10 groth16 requests on the private cluster, one at a time, 10 s gap"
-  bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10 --gap 10
+  echo "cluster-$run: 3 schemes x 10 groth16 requests on the private cluster, one at a time, no gap"
+  bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10
 }
 
 # Real Hub headers through the existing `operator fixtures update-client` vs the synthetic fixture
-# ed25519-n180-15, interleaved one request at a time with a 10 s gap (10 real + 10 synthetic).
+# ed25519-n180-15, interleaved one request at a time, no gap (10 real + 10 synthetic).
 # Real blocks come from REAL_HUB_RPC (default polkachu: publicnode's /status reports an all-zero
 # secp256k1 node key that tendermint-rs can't parse, so the operator fails there before proving).
 real_hub() {
@@ -140,10 +140,9 @@ real_hub() {
   (cd "$ROOT/$rel" && for p in membership uc-and-membership misbehaviour; do
     "${PROVE:-$HOME/.sp1/bin/cargo-prove}" prove build -p "sp1-ics07-tendermint-$p" --locked; done)
   echo "kind,height_pair,request_id,explorer_url,wall_seconds,network_seconds,gas,cycles,signatures_verified,block_source" > "$o/real-hub.csv"
-  local first=1 h t0 id sigs
+  local h t0 id sigs
   for h in $($py heights); do
     for kind in real synthetic; do
-      [[ $first == 1 ]] || sleep 10; first=0
       t0=$(date +%s.%N)
       if [[ $kind == real ]]; then
         sigs=$($py replay "$h")

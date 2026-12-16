@@ -516,8 +516,9 @@ pub async fn run(args: BenchArgs) -> Result<()> {
         write_csv(&prefix.with_extension("prove.csv"), records)
     };
 
-    // Send a request, wait until it is fulfilled, fails or times out, record it, pause --gap
-    // seconds, then send the next: no two of our requests are ever on the cluster at once.
+    // Send a request, wait until it is fulfilled, fails or times out, record it (and look it up
+    // on the network), optionally pause --gap seconds, then send the next: no two of our
+    // requests are ever on the cluster at once.
     let schedule = (0..args.requests).flat_map(|k| (0..configs.len()).map(move |c| (c, k)));
     for (slot, (ci, k)) in schedule.enumerate() {
         if slot > 0 && args.gap > 0 {
