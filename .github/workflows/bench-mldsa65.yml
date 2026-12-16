@@ -5,8 +5,9 @@
 #
 # Every push: build, then execute locally at 15 and 63 signatures. No prover key, nothing is sent.
 # Cluster runs only if the head commit message contains [bench-cluster <run>] for runs listed
-# in bench.sh (uc-15, uc-63, uc-n180-15, uc-n180-63, uc-n100-14, uc-n100-57, uc-n50-11,
-# uc-n50-38) and/or [bench-cluster real-hub]; they run one after another in this job.
+# in bench.sh (real-hub-baseline, which always goes first; uc-15, uc-63, uc-n180-15, uc-n180-63,
+# uc-n100-14, uc-n100-57, uc-n50-11, uc-n50-38) and/or [bench-cluster real-hub]; they run one after
+# another in this job.
 # [skip ci] starts nothing.
 
 name: bench-mldsa65
@@ -43,7 +44,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           runs=()
-          for run in uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38; do
+          for run in real-hub-baseline uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38; do
             if grep -qF "[bench-cluster $run]" <<<"$MESSAGE"; then runs+=("$run"); fi
           done
           echo "runs=${runs[*]}" >> "$GITHUB_OUTPUT"

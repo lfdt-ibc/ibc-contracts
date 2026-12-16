@@ -8,6 +8,7 @@
 #                             time, no gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
+#   bench.sh cluster real-hub-baseline   10 real Hub updates only -> out/real-hub-baseline/
 #   bench.sh real-hub         10 real Hub updates (H -> H+100, operator fixtures update-client) interleaved
 #                             with 10 synthetic ed25519-n180-15 requests -> out/real-hub/real-hub.csv
 #
@@ -114,11 +115,13 @@ bench() {
 }
 
 # Cluster runs: name -> fixture suffix (fixtures/{ed25519,mldsa65}-<suffix>.json).
-CLUSTER_RUNS="uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
+CLUSTER_RUNS="real-hub-baseline uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
 
 cluster() {
   local run=${1:-} n
   [[ " $CLUSTER_RUNS " == *" $run "* ]]     || { echo "usage: bench.sh cluster <run>, run one of: $CLUSTER_RUNS" >&2; exit 2; }
+  # real-hub-baseline: 10 real Hub updates only (see real_hub below).
+  if [[ $run == real-hub-baseline ]]; then real_hub baseline; return; fi
   n=${run#uc-}
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
@@ -129,20 +132,23 @@ cluster() {
 
 # Real Hub headers through the existing `operator fixtures update-client` vs the synthetic fixture
 # ed25519-n180-15, interleaved one request at a time, no gap (10 real + 10 synthetic).
+# "real_hub baseline" (bench.sh cluster real-hub-baseline) sends the 10 real updates only.
 # Real blocks come from REAL_HUB_RPC (default polkachu: publicnode's /status reports an all-zero
 # secp256k1 node key that tendermint-rs can't parse, so the operator fails there before proving).
 real_hub() {
+  local name=real-hub kinds="real synthetic"
+  [[ ${1:-} == baseline ]] && name=real-hub-baseline kinds=real
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   export TENDERMINT_RPC_URL=${REAL_HUB_RPC:-https://cosmos-rpc.polkachu.com}
-  local o="$OUT/real-hub" py="python3 -I $HERE/real_hub.py" rel=ibc-solidity/programs/sp1-programs
+  local o="$OUT/$name" py="python3 -I $HERE/real_hub.py" rel=ibc-solidity/programs/sp1-programs
   local sp1="$ROOT/$rel/target/elf-compilation/riscv64im-succinct-zkvm-elf/release/sp1-ics07-tendermint"
   mkdir -p "$o"
   (cd "$ROOT/$rel" && for p in membership uc-and-membership misbehaviour; do
     "${PROVE:-$HOME/.sp1/bin/cargo-prove}" prove build -p "sp1-ics07-tendermint-$p" --locked; done)
-  echo "kind,height_pair,request_id,explorer_url,wall_seconds,network_seconds,gas,cycles,signatures_verified,block_source" > "$o/real-hub.csv"
+  echo "kind,height_pair,request_id,explorer_url,wall_seconds,network_seconds,gas,cycles,signatures_verified,block_source" > "$o/$name.csv"
   local h t0 id sigs
   for h in $($py heights); do
-    for kind in real synthetic; do
+    for kind in $kinds; do
       t0=$(date +%s.%N)
       if [[ $kind == real ]]; then
         sigs=$($py replay "$h")
@@ -159,8 +165,8 @@ real_hub() {
       fi
       local wall; wall=$(printf %.1f "$(echo "$(date +%s.%N) - $t0" | bc)")
       [[ -n $id ]] && "$OPERATOR" bench lookup "$id" --private-cluster > "$o/lookup-$id.json" 2>&1 || true
-      $py row "$kind" "$h" "$o/lookup-$id.json" "$wall" "$sigs" "$id" | tee -a "$o/real-hub.csv"
-      [[ $kind == synthetic ]] && h=$hh
+      $py row "$kind" "$h" "$o/lookup-$id.json" "$wall" "$sigs" "$id" | tee -a "$o/$name.csv"
+      if [[ $kind == synthetic ]]; then h=$hh; fi
     done
   done
 }
@@ -171,5 +177,5 @@ case "${1:-}" in
   execute) bench 15 uc-15 --execute-only && bench 63 uc-63 --execute-only ;;
   cluster) cluster "${2:-}" ;;
   real-hub) real_hub ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
