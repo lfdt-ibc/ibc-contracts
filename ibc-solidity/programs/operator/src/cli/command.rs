@@ -341,6 +341,10 @@ pub mod bench {
         /// Requests are strictly sequential either way: never two on the cluster at once.
         #[clap(long, default_value_t = 0)]
         pub gap: u64,
+        /// Prove requests kept in flight at once (default 1: strictly one at a time). Each
+        /// request's time still runs from its own submit to its own proof.
+        #[clap(long, default_value_t = 1)]
+        pub concurrency: usize,
         /// Seconds to wait for one proof before recording it as failed.
         #[clap(long, default_value_t = 3600)]
         pub proof_timeout: u64,

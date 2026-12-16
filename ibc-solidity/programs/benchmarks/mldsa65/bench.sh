@@ -9,6 +9,8 @@
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
 #   bench.sh cluster real-hub-baseline   10 real Hub updates only -> out/real-hub-baseline/
+#   bench.sh cluster concurrency-test    16 ML-DSA-65 + Keccak n180-15 requests in 4 phases of 4:
+#                             --concurrency 1, 2, 4, 1 -> out/concurrency-test/concurrency-test.csv
 #   bench.sh real-hub         10 real Hub updates (H -> H+100, operator fixtures update-client) interleaved
 #                             with 10 synthetic ed25519-n180-15 requests -> out/real-hub/real-hub.csv
 #
@@ -115,19 +117,50 @@ bench() {
 }
 
 # Cluster runs: name -> fixture suffix (fixtures/{ed25519,mldsa65}-<suffix>.json).
-CLUSTER_RUNS="real-hub-baseline uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
+CLUSTER_RUNS="real-hub-baseline concurrency-test uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
 
 cluster() {
   local run=${1:-} n
   [[ " $CLUSTER_RUNS " == *" $run "* ]]     || { echo "usage: bench.sh cluster <run>, run one of: $CLUSTER_RUNS" >&2; exit 2; }
   # real-hub-baseline: 10 real Hub updates only (see real_hub below).
   if [[ $run == real-hub-baseline ]]; then real_hub baseline; return; fi
+  if [[ $run == concurrency-test ]]; then concurrency_test; return; fi
   n=${run#uc-}
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
     || { echo "error: $OUT/cluster-$run.prove.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
   echo "cluster-$run: 3 schemes x 10 groth16 requests on the private cluster, one at a time, no gap"
   bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10
+}
+
+# Concurrency test: ML-DSA-65 + Keccak on mldsa65-n180-15, groth16, private cluster, 4 phases of
+# 4 requests with --concurrency 1 (A), 2 (B), 4 (C) and 1 again (D, drift check); 16 requests.
+# Each phase starts after the previous one has finished. Combined CSV with a phase column.
+concurrency_test() {
+  local o="$OUT/concurrency-test" elf="$ELFS/$PKG-mldsa65-keccak" fx="$FIXTURES/mldsa65-n180-15.json" p k
+  [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
+  for f in "$OPERATOR" "$elf" "$fx"; do [[ -f $f ]] || { echo "error: missing $f (run: bench.sh build)" >&2; exit 1; }; done
+  [[ ${FORCE:-} == 1 || ! -e $o/concurrency-test.csv ]]     || { echo "error: $o/concurrency-test.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
+  mkdir -p "$o"
+  for p in A:1 B:2 C:4 D:1; do
+    k=${p#*:} p=${p%%:*}
+    echo "concurrency-test phase $p: 4 ML-DSA-65 + Keccak n180-15 groth16 requests, --concurrency $k"
+    "$OPERATOR" bench update-client --out-dir "$o" --name "phase-$p" --private-cluster -p groth16       --requests 4 --concurrency "$k" --run "$elf=$fx"
+    if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then cat "$o/phase-$p.summary.md" >> "$GITHUB_STEP_SUMMARY"; fi
+  done
+  python3 -I - "$o" <<'EOF'
+import csv, sys
+o = sys.argv[1]
+rows = []
+for p in "ABCD":
+    for r in csv.DictReader(open(f"{o}/phase-{p}.prove.csv")):
+        rows.append({"phase": p, **r})
+with open(f"{o}/concurrency-test.csv", "w", newline="") as f:
+    w = csv.DictWriter(f, fieldnames=list(rows[0]))
+    w.writeheader()
+    w.writerows(rows)
+print(f"concurrency-test: {len(rows)} requests -> {o}/concurrency-test.csv")
+EOF
 }
 
 # Real Hub headers through the existing `operator fixtures update-client` vs the synthetic fixture

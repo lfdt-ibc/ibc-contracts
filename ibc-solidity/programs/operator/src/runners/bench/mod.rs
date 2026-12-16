@@ -15,10 +15,15 @@
 
 pub mod fixture;
 
+use futures::stream::{FuturesUnordered, StreamExt};
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant, SystemTime},
 };
 
@@ -111,6 +116,10 @@ struct ProveRecord {
     time_to_proof_seconds: Option<f64>,
     stdin_bytes: usize,
     status: String,
+    /// --concurrency of the run.
+    concurrency: usize,
+    /// Our requests in flight right after this one was submitted (including itself).
+    in_flight_at_submit: usize,
     #[serde(flatten)]
     network: NetworkStats,
 }
@@ -367,6 +376,28 @@ fn prove_summary(configs: &[Config], exec: &[ExecuteRecord], records: &[ProveRec
     s
 }
 
+/// Runs `job(slot)` for slots `0..n` in order, keeping at most `concurrency` (at least 1)
+/// running at once and starting the next as soon as one finishes. Stops at the first error.
+async fn run_bounded<F, Fut>(n: usize, concurrency: usize, mut job: F) -> Result<()>
+where
+    F: FnMut(usize) -> Fut,
+    Fut: std::future::Future<Output = Result<()>>,
+{
+    let limit = concurrency.max(1);
+    let mut next = 0;
+    let mut pending = FuturesUnordered::new();
+    loop {
+        while pending.len() < limit && next < n {
+            pending.push(job(next));
+            next += 1;
+        }
+        match pending.next().await {
+            Some(res) => res?,
+            None => return Ok(()),
+        }
+    }
+}
+
 /// `operator bench update-client`
 ///
 /// # Errors
@@ -507,31 +538,52 @@ pub async fn run(args: BenchArgs) -> Result<()> {
         Sp1Prover::Network(np, _) => Some(np),
         _ => None,
     };
-    let mut records: Vec<ProveRecord> = vec![];
-    let flush = |records: &Vec<ProveRecord>| -> Result<()> {
+    // Records by schedule slot; filled in as requests are submitted and completed.
+    let records: Mutex<Vec<Option<ProveRecord>>> = Mutex::new(vec![]);
+    let flush = || -> Result<()> {
+        let rows: Vec<ProveRecord> = records
+            .lock()
+            .expect("records lock")
+            .iter()
+            .flatten()
+            .cloned()
+            .collect();
         std::fs::write(
             prefix.with_extension("prove.json"),
-            serde_json::to_string_pretty(records)?,
+            serde_json::to_string_pretty(&rows)?,
         )?;
-        write_csv(&prefix.with_extension("prove.csv"), records)
+        write_csv(&prefix.with_extension("prove.csv"), &rows)
     };
+    let in_flight = AtomicUsize::new(0);
+    let concurrency = args.concurrency.max(1);
 
-    // Send a request, wait until it is fulfilled, fails or times out, record it (and look it up
-    // on the network), optionally pause --gap seconds, then send the next: no two of our
-    // requests are ever on the cluster at once.
-    let schedule = (0..args.requests).flat_map(|k| (0..configs.len()).map(move |c| (c, k)));
-    for (slot, (ci, k)) in schedule.enumerate() {
-        if slot > 0 && args.gap > 0 {
-            tokio::time::sleep(Duration::from_secs(args.gap)).await;
+    // One request: (after --gap, except the first) submit, wait until it is fulfilled, fails or
+    // times out, record it and look it up on the network. run_bounded keeps at most
+    // --concurrency of these running (default 1: strictly one at a time) and starts the next as
+    // soon as one has finished, lookup included.
+    let (cfgs, provs, slots, inf, fl, pt) = (
+        &configs,
+        &provers,
+        &records,
+        &in_flight,
+        &flush,
+        &proof_type,
+    );
+    let n_configs = configs.len();
+    let gap = args.gap;
+    let run_one = move |slot: usize| async move {
+        let (ci, k) = (slot % n_configs, slot / n_configs);
+        if slot > 0 && gap > 0 {
+            tokio::time::sleep(Duration::from_secs(gap)).await;
         }
-        let (c, prover) = (&configs[ci], &provers[ci]);
+        let (c, prover) = (&cfgs[ci], &provs[ci]);
         let submitted = SystemTime::now();
         let t0 = Instant::now();
         let request = prover.request(c.stdin.clone()).await;
         let mut rec = ProveRecord {
             config: c.label.clone(),
             index: k,
-            proof_type: proof_type.clone(),
+            proof_type: pt.clone(),
             request_id: None,
             explorer_url: None,
             submitted_at: rfc3339(submitted),
@@ -540,26 +592,40 @@ pub async fn run(args: BenchArgs) -> Result<()> {
             time_to_proof_seconds: None,
             stdin_bytes: c.stdin_bytes,
             status: "submitted".into(),
+            concurrency,
+            in_flight_at_submit: 0,
             network: NetworkStats::default(),
+        };
+        let store = |r: &ProveRecord| -> Result<()> {
+            {
+                let mut v = slots.lock().expect("records lock");
+                if v.len() <= slot {
+                    v.resize(slot + 1, None);
+                }
+                v[slot] = Some(r.clone());
+            }
+            fl()
         };
         match request {
             Err(e) => rec.status = format!("submit failed: {e}"),
             Ok(id) => {
+                // Counted once our submit has returned: this request plus our others that are
+                // submitted and not yet proved.
+                rec.in_flight_at_submit = inf.fetch_add(1, Ordering::SeqCst) + 1;
                 rec.request_id = id.map(|id| id.to_string());
                 rec.explorer_url =
                     id.and_then(|id| explorer.map(|base| format!("{base}/request/{id}")));
                 tracing::info!(
-                    "{} #{k}: submitted {:?} {:?}",
+                    "{} #{k}: submitted {:?} {:?} ({} in flight)",
                     c.label,
                     rec.request_id,
-                    rec.explorer_url
+                    rec.explorer_url,
+                    rec.in_flight_at_submit
                 );
-                records.push(rec.clone());
-                flush(&records)?;
-                records.pop();
+                store(&rec)?;
                 // Without a network prover (e.g. SP1_PROVER=mock) there is no request ID:
                 // prove in-process instead.
-                let res = if let Some(id) = id {
+                let outcome = if let Some(id) = id {
                     prover.wait(id, timeout).await.map(|_| ())
                 } else {
                     prover.prove(c.stdin.clone()).await;
@@ -567,19 +633,29 @@ pub async fn run(args: BenchArgs) -> Result<()> {
                 };
                 rec.time_to_proof_seconds = Some(t0.elapsed().as_secs_f64());
                 rec.completed_at = Some(rfc3339(SystemTime::now()));
-                rec.status = match res {
+                rec.status = match outcome {
                     Ok(()) => "fulfilled".into(),
                     Err(e) => format!("failed: {e}"),
                 };
-                if let (Some(np), Some(id)) = (network, id) {
-                    rec.network = network_stats(np, id).await;
-                }
+                inf.fetch_sub(1, Ordering::SeqCst);
+            }
+        }
+        if let (Some(np), Some(id)) = (network, rec.request_id.as_ref()) {
+            if let Ok(id) = id.parse::<B256>() {
+                rec.network = network_stats(np, id).await;
             }
         }
         tracing::info!("{} #{k}: {}", rec.config, rec.status);
-        records.push(rec);
-        flush(&records)?;
-    }
+        store(&rec)
+    };
+
+    run_bounded(args.requests * configs.len(), concurrency, run_one).await?;
+    let records: Vec<ProveRecord> = records
+        .into_inner()
+        .expect("records lock")
+        .into_iter()
+        .flatten()
+        .collect();
     let _ = write!(
         summary,
         "\n### {}: prove requests ({proof_type}, seconds)\n\n{}",
@@ -589,4 +665,40 @@ pub async fn run(args: BenchArgs) -> Result<()> {
     std::fs::write(prefix.with_extension("summary.md"), &summary)?;
     println!("{summary}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    /// run_bounded starts slots in order, never runs more than k at once, and keeps exactly k
+    /// running while slots remain.
+    #[tokio::test]
+    async fn run_bounded_keeps_k_in_flight() {
+        for k in [1usize, 2, 4] {
+            let (now, at_start, order) = (
+                Cell::new(0usize),
+                RefCell::new(vec![]),
+                RefCell::new(vec![]),
+            );
+            run_bounded(12, k, |slot| {
+                let (now, at_start, order) = (&now, &at_start, &order);
+                async move {
+                    now.set(now.get() + 1);
+                    at_start.borrow_mut().push(now.get());
+                    order.borrow_mut().push(slot);
+                    // Distinct durations: no two jobs finish in the same tick.
+                    tokio::time::sleep(Duration::from_millis(40 + 9 * slot as u64)).await;
+                    now.set(now.get() - 1);
+                    Ok(())
+                }
+            })
+            .await
+            .unwrap();
+            let want: Vec<usize> = (1..=12).map(|i| i.min(k)).collect();
+            assert_eq!(*at_start.borrow(), want, "k = {k}");
+            assert_eq!(*order.borrow(), (0..12).collect::<Vec<_>>(), "k = {k}");
+        }
+    }
 }
