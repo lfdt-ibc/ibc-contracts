@@ -410,7 +410,49 @@ abstract contract QBFTSimSuiteTest is Test {
         vm.expectRevert(abi.encodeWithSelector(IBesuLightClientErrors.InsufficientValidatorQuorum.selector, 2, 3));
         client.misbehaviour(_conflictingHeadersMisbehaviour(update3, underSigned));
 
+        // The trusted state of a misbehaviour header expires after two trusting periods.
         uint64 trustedTimestamp = sim.blockAt(2).timestamp;
+        vm.warp(trustedTimestamp + 2 * TRUSTING_PERIOD);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                IBesuLightClientErrors.ConsensusStateExpired.selector,
+                trustedTimestamp,
+                vm.getBlockTimestamp(),
+                2 * TRUSTING_PERIOD
+            )
+        );
+        client.misbehaviour(_conflictingHeadersMisbehaviour(update3, update4));
+        vm.stopPrank();
+
+        assertFalse(_isFrozen(client));
+    }
+
+    /// @dev A header forged just before its trusted state expires verifies proofs for one more trusting period, during
+    /// which that trusted state can no longer back an update. The honest header at the same height still freezes the
+    /// client as misbehaviour evidence for as long as the forged state verifies proofs.
+    function test_conflictingHeadersAfterTrustedStateExpired() public {
+        bytes memory path = ICS24Host.packetCommitmentPathCalldata("client-0", 1);
+        sim.setCommitment(path, keccak256("commitment"));
+        uint64 trustedTimestamp = sim.blockAt(2).timestamp;
+        // The forged header differs from the honest one only in its timestamp, so real proofs verify against it.
+        SimHeader.Data memory forged = sim.nextBlock();
+        forged.timestamp = trustedTimestamp + TRUSTING_PERIOD - 1;
+        forged = sim.seal(forged);
+        sim.produceBlocks(1);
+        bytes memory forgedUpdate = sim.updateMsg(2, forged);
+        bytes memory honestUpdate = sim.updateMsg(2, 3);
+        bytes32 forgedHash = keccak256(abi.encode(_consensusState(forged)));
+        bytes32 honestHash = keccak256(abi.encode(sim.consensusState(3)));
+        ILightClientMsgs.MsgVerifyMembership memory membership = sim.membershipMsg(3, path);
+        IBesuLightClientMsgs.MembershipProof memory proof =
+            abi.decode(membership.proof, (IBesuLightClientMsgs.MembershipProof));
+        proof.consensusStatePreimage = _consensusState(forged);
+        membership.proof = abi.encode(proof);
+
+        vm.startPrank(ics26Router);
+        vm.warp(forged.timestamp);
+        assertEq(uint8(client.updateClient(forgedUpdate)), uint8(ILightClientMsgs.UpdateResult.Update));
+
         vm.warp(trustedTimestamp + TRUSTING_PERIOD);
         vm.expectRevert(
             abi.encodeWithSelector(
@@ -420,10 +462,17 @@ abstract contract QBFTSimSuiteTest is Test {
                 TRUSTING_PERIOD
             )
         );
-        client.misbehaviour(_conflictingHeadersMisbehaviour(update3, update4));
-        vm.stopPrank();
+        client.updateClient(honestUpdate);
 
-        assertFalse(_isFrozen(client));
+        // The last second in which the forged state verifies proofs.
+        vm.warp(forged.timestamp + TRUSTING_PERIOD - 1);
+        assertEq(client.verifyMembership(membership), forged.timestamp);
+
+        vm.expectEmit(address(client));
+        emit IBesuLightClient.DoubleSign(3, forgedHash, honestHash);
+        client.misbehaviour(_conflictingHeadersMisbehaviour(honestUpdate, honestUpdate));
+        assertTrue(_isFrozen(client));
+        vm.stopPrank();
     }
 
     /// @dev A paused client rejects updates but can still be frozen by misbehaviour submitted through the router.

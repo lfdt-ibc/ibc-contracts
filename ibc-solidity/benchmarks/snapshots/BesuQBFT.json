@@ -1,10 +1,10 @@
 {
   "update.adjacent.calldata": "1764",
-  "update.adjacent.gas": "151550",
+  "update.adjacent.gas": "151483",
   "update.non_adjacent.calldata": "1764",
-  "update.non_adjacent.gas": "151588",
+  "update.non_adjacent.gas": "151521",
   "verify_membership.calldata": "2500",
-  "verify_membership.gas": "156835",
+  "verify_membership.gas": "156765",
   "verify_non_membership.calldata": "2404",
-  "verify_non_membership.gas": "169150"
+  "verify_non_membership.gas": "169071"
 }

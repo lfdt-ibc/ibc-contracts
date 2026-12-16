@@ -88,15 +88,16 @@ interface IBesuLightClientMsgs {
 
     /// @notice Misbehaviour message containing two validly signed headers that conflict with each other.
     /// @dev Each header is verified against its own trusted consensus state exactly as in `updateClient`, except that
-    /// the clock drift check is skipped. A header whose timestamp is not greater than its trusted consensus state's
-    /// timestamp proves time non-monotonicity on its own. If it is the first header, the second header is not
-    /// verified. If it is the second header, the first header must still be valid, and may be the same header.
-    /// Otherwise, headers at the same height with different consensus states prove a double sign, and
-    /// headers at different heights where the lower header's timestamp is not less than the higher header's
-    /// timestamp prove time non-monotonicity. The same applies to timestamps that increase by less than one second per
-    /// block and to a validator set change of more validators than the height difference, whether between a header and
-    /// its trusted consensus state or between the two headers. The headers may be in either order and need not be
-    /// stored.
+    /// the clock drift check is skipped and the trusted consensus state may be up to two trusting periods old, so that
+    /// it stays usable as evidence for as long as a header accepted against it can verify proofs. A header whose
+    /// timestamp is not greater than its trusted consensus state's timestamp proves time non-monotonicity on its own.
+    /// If it is the first header, the second header is not verified. If it is the second header, the first header must
+    /// still be valid, and may be the same header. Otherwise, headers at the same height with different consensus
+    /// states prove a double sign, and headers at different heights where the lower header's timestamp is not less than
+    /// the higher header's timestamp prove time non-monotonicity. The same applies to timestamps that increase by less
+    /// than one second per block and to a validator set change of more validators than the height difference, whether
+    /// between a header and its trusted consensus state or between the two headers. The headers may be in either order
+    /// and need not be stored.
     /// @param update1 The first header with its trusted consensus state.
     /// @param update2 The second header with its trusted consensus state.
     struct MsgConflictingHeadersMisbehaviour {
