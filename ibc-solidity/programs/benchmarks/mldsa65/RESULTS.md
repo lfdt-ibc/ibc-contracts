@@ -275,5 +275,6 @@ Start times (UTC): Mon 14 Dec 09:10 (run 49248661248, uc-15, 10 s gap); Tue 15 D
 | 50 / 38 | ML-DSA-65 + Keccak | - | 34.6 / 31.0 | 34.7 / 31.0 | 35.1 / 31.0 | - / 1.47 / 1.48 / 1.42 |
 | 50 / 38 | ML-DSA-65 raw | - | 45.8 / 40.5 | 46.0 / 40.0 | 45.9 / 39.0 | - / 1.94 / 1.97 / 1.86 |
 
-The three sessions from Tue 15 Dec on agree within about 10% in absolute time and within about 0.1 in the ratios
-to Ed25519; only Mon 14 Dec was about twice as slow.
+The three sessions from Tue 15 Dec on agree within about 10% in absolute time, and most ratios to Ed25519 within
+about 0.1. The exception is N = 50 / 11 raw (1.25 / 1.35 / 1.42): at ~20 s Ed25519 medians, a 1-2 s shift moves the
+ratio a lot. Only Mon 14 Dec was about twice as slow in absolute time.
