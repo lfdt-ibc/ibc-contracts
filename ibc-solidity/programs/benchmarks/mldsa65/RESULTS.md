@@ -303,3 +303,41 @@ another (Wed 16 Dec 07:32-07:40 UTC). All 16 fulfilled, no lookup errors. File:
   request's latency goes up more: the cluster shares its capacity among our requests.
 
 Verdict: neither k = 2 nor k = 4 is safe for latency benchmarking; keep --concurrency 1 (the default).
+
+## Concurrency test, Ed25519 (16 Dec 2026, run [49750163060](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49750163060))
+
+The same test as run 49742911192, with the Ed25519 update-client ELF on ed25519-n180-15: groth16, private cluster,
+`operator bench update-client --concurrency <k>`, 4 phases of 4 requests (A k=1, B k=2, C k=4, D k=1) run one after
+another (Wed 16 Dec 08:22-08:28 UTC). All 16 fulfilled, no lookup errors. File:
+[results/49750163060/concurrency-test-ed25519.csv](results/49750163060/concurrency-test-ed25519.csv).
+
+| phase | k | our time: median / min / max | network: median / min / max | phase wall | most at once on cluster |
+|---|---:|---:|---:|---:|---:|
+| A | 1 | 22.2 / 20.0 / 22.4 s | 18.5 / 18 / 19 s | 87.0 s | 1 |
+| B | 2 | 23.4 / 20.0 / 27.8 s | 21.5 / 18 / 23 s | 52.1 s | 2 |
+| C | 4 | 34.8 / 28.0 / 38.7 s | 31.0 / 24 / 34 s | 38.7 s | 4 |
+| D | 1 | 22.1 / 20.1 / 22.5 s | 19.0 / 18 / 20 s | 87.0 s | 1 |
+
+- Against the average of A and D (22.15 s ours / 18.75 s network): B is 1.06x / 1.15x slower per request,
+  C 1.57x / 1.65x. A and D agree.
+- In B, 3 pairs overlapped on the cluster's created_at / fulfilled_at (never more than 2 at once); in C, all 4
+  were created within 2 s and all 6 pairs overlapped. A and D never overlapped, and no phase overlapped another.
+- Network gas 7,889,039 (cycles 7,348,631) on every request, equal to the local execute.
+
+### Side by side with ML-DSA-65 + Keccak (run 49742911192)
+
+| | Ed25519 | ML-DSA-65 + Keccak |
+|---|---:|---:|
+| gas per request | 7,889,039 | 65,721,971 |
+| slowdown at k = 2, ours / network | 1.06x / 1.15x | 1.41x / 1.47x |
+| slowdown at k = 4, ours / network | 1.57x / 1.65x | 2.23x / 2.28x |
+| gas throughput A (k = 1) | 0.363 Mgas/s | 2.18 Mgas/s |
+| gas throughput B (k = 2) | 0.606 Mgas/s | 3.03 Mgas/s |
+| gas throughput C (k = 4) | 0.815 Mgas/s | 3.52 Mgas/s |
+| gas throughput D (k = 1) | 0.363 Mgas/s | 2.14 Mgas/s |
+
+Gas throughput = total network gas of the phase's 4 requests / phase wall time (first submit to last proof).
+
+Ed25519 slows down less under concurrency than ML-DSA-65, but it still slows down: by about 6-15% at k = 2 and
+about 60% at k = 4. Concurrency would change the measured ratios to Ed25519, so keep --concurrency 1 for
+latency benchmarks.
