@@ -278,3 +278,28 @@ Start times (UTC): Mon 14 Dec 09:10 (run 49248661248, uc-15, 10 s gap); Tue 15 D
 The three sessions from Tue 15 Dec on agree within about 10% in absolute time, and most ratios to Ed25519 within
 about 0.1. The exception is N = 50 / 11 raw (1.25 / 1.35 / 1.42): at ~20 s Ed25519 medians, a 1-2 s shift moves the
 ratio a lot. Only Mon 14 Dec was about twice as slow in absolute time.
+
+## Concurrency test (16 Dec 2026, run [49742911192](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49742911192))
+
+Can requests run in parallel without hurting latency? ML-DSA-65 + Keccak ELF on mldsa65-n180-15, groth16,
+private cluster, `operator bench update-client --concurrency <k>`, 4 phases of 4 requests run one after
+another (Wed 16 Dec 07:32-07:40 UTC). All 16 fulfilled, no lookup errors. File:
+[results/49742911192/concurrency-test.csv](results/49742911192/concurrency-test.csv).
+
+| phase | k | our time: median / min / max | network: median / min / max | phase wall | most at once on cluster |
+|---|---:|---:|---:|---:|---:|
+| A | 1 | 30.1 / 28.1 / 32.3 s | 27.0 / 25 / 28 s | 120.7 s | 1 |
+| B | 2 | 42.4 / 38.3 / 46.3 s | 40.0 / 35 / 43 s | 86.7 s | 2 |
+| C | 4 | 67.3 / 50.9 / 74.6 s | 62.0 / 46 / 70 s | 74.6 s | 4 |
+| D | 1 | 30.2 / 30.1 / 32.2 s | 27.5 / 27 / 28 s | 122.7 s | 1 |
+
+- Against the average of A and D (30.15 s ours / 27.25 s network): B is 1.41x / 1.47x slower per request,
+  C 2.23x / 2.28x. A and D agree, so there was no drift during the test.
+- B and C really ran in parallel, by the cluster's own created_at / fulfilled_at: in B, 3 pairs of
+  requests overlapped (never more than 2 at once); in C, all 4 were created within 1 s and all 6 pairs
+  overlapped.
+- Network gas 65,721,971 (cycles 47,372,407) on every request, equal to the local execute.
+- Throughput goes up (about 30 s per request at k = 1, 21.7 s at k = 2, 18.7 s at k = 4), but each
+  request's latency goes up more: the cluster shares its capacity among our requests.
+
+Verdict: neither k = 2 nor k = 4 is safe for latency benchmarking; keep --concurrency 1 (the default).
