@@ -8,7 +8,9 @@
 #                             time, no gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
+#     <run>-x50 (uc-n180-15-x50, uc-n50-11-x50, uc-n50-38-x50): the same with 50 requests per scheme
 #   bench.sh cluster real-hub-baseline   10 real Hub updates only -> out/real-hub-baseline/
+#   bench.sh cluster real-hub-baseline-x50   the same with 50 -> out/real-hub-baseline-x50/
 #   bench.sh cluster concurrency-test    16 ML-DSA-65 + Keccak n180-15 requests in 4 phases of 4:
 #                             --concurrency 1, 2, 4, 1 -> out/concurrency-test/concurrency-test.csv
 #   bench.sh cluster concurrency-test-ed25519   the same with the Ed25519 ELF on ed25519-n180-15
@@ -119,21 +121,23 @@ bench() {
 }
 
 # Cluster runs: name -> fixture suffix (fixtures/{ed25519,mldsa65}-<suffix>.json).
-CLUSTER_RUNS="real-hub-baseline concurrency-test concurrency-test-ed25519 uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38"
+CLUSTER_RUNS="real-hub-baseline real-hub-baseline-x50 concurrency-test concurrency-test-ed25519 uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38 uc-n180-15-x50 uc-n50-11-x50 uc-n50-38-x50"
 
 cluster() {
-  local run=${1:-} n
+  local run=${1:-} n reqs=10
   [[ " $CLUSTER_RUNS " == *" $run "* ]]     || { echo "usage: bench.sh cluster <run>, run one of: $CLUSTER_RUNS" >&2; exit 2; }
   # real-hub-baseline: 10 real Hub updates only (see real_hub below).
   if [[ $run == real-hub-baseline ]]; then real_hub baseline; return; fi
+  if [[ $run == real-hub-baseline-x50 ]]; then real_hub baseline 50; return; fi
   if [[ $run == concurrency-test ]]; then concurrency_test keccak; return; fi
   if [[ $run == concurrency-test-ed25519 ]]; then concurrency_test ed25519; return; fi
   n=${run#uc-}
+  if [[ $n == *-x50 ]]; then n=${n%-x50} reqs=50; fi
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   [[ ${FORCE:-} == 1 || ! -e $OUT/cluster-$run.prove.csv ]] \
     || { echo "error: $OUT/cluster-$run.prove.csv exists (FORCE=1 to overwrite)" >&2; exit 1; }
-  echo "cluster-$run: 3 schemes x 10 groth16 requests on the private cluster, one at a time, no gap"
-  bench "$n" "cluster-$run" --private-cluster -p groth16 --requests 10
+  echo "cluster-$run: 3 schemes x $reqs groth16 requests on the private cluster, one at a time, no gap"
+  bench "$n" "cluster-$run" --private-cluster -p groth16 --requests "$reqs"
 }
 
 # Concurrency test: ML-DSA-65 + Keccak on mldsa65-n180-15, groth16, private cluster, 4 phases of
@@ -177,8 +181,9 @@ EOF
 # Real blocks come from REAL_HUB_RPC (default polkachu: publicnode's /status reports an all-zero
 # secp256k1 node key that tendermint-rs can't parse, so the operator fails there before proving).
 real_hub() {
-  local name=real-hub kinds="real synthetic"
-  [[ ${1:-} == baseline ]] && name=real-hub-baseline kinds=real
+  local name=real-hub kinds="real synthetic" count=10
+  if [[ ${1:-} == baseline ]]; then name=real-hub-baseline kinds=real; fi
+  if [[ ${2:-} == 50 ]]; then name=real-hub-baseline-x50 count=50; fi
   [[ -n ${NETWORK_PRIVATE_KEY:-} ]] || { echo "error: NETWORK_PRIVATE_KEY is not set" >&2; exit 1; }
   export TENDERMINT_RPC_URL=${REAL_HUB_RPC:-https://cosmos-rpc.polkachu.com}
   local o="$OUT/$name" py="python3 -I $HERE/real_hub.py" rel=ibc-solidity/programs/sp1-programs
@@ -188,7 +193,7 @@ real_hub() {
     "${PROVE:-$HOME/.sp1/bin/cargo-prove}" prove build -p "sp1-ics07-tendermint-$p" --locked; done)
   echo "kind,height_pair,request_id,explorer_url,wall_seconds,network_seconds,gas,cycles,signatures_verified,block_source" > "$o/$name.csv"
   local h t0 id sigs
-  for h in $($py heights); do
+  for h in $($py heights "$count"); do
     for kind in $kinds; do
       t0=$(date +%s.%N)
       if [[ $kind == real ]]; then

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Helpers for bench.sh real-hub (stdlib only, reads public CometBFT RPC data).
 
-  real_hub.py heights                       10 trusted heights H, 300 blocks apart, H+100 <= latest-200
+  real_hub.py heights [N]                   N (default 10) trusted heights H, 300 blocks apart, H+100 <= latest-200
   real_hub.py replay H                      signatures tendermint-rs's verifier checks for H -> H+100
   real_hub.py row KIND H LOOKUP_JSON WALL SIGS REQ_ID   one CSV row from an operator bench lookup JSON
 """
 import json
 import os
 import sys
+import time
+import urllib.error
 import urllib.request
 
 RPC = os.environ.get("TENDERMINT_RPC_URL", "https://cosmos-rpc.polkachu.com").rstrip("/")
@@ -15,9 +17,20 @@ EXPLORER = "https://explorer.reserved.succinct.xyz/request/"
 
 
 def get(path):
+    """GET a CometBFT RPC result; retries rate limits (429), 5xx and network errors with backoff."""
     req = urllib.request.Request(RPC + path, headers={"User-Agent": "ibc-contracts-bench"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)["result"]
+    for wait in (5, 10, 20, 40, 60, 60, None):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)["result"]
+        except urllib.error.HTTPError as e:
+            if wait is None or (e.code != 429 and e.code < 500):
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if wait is None:
+                raise
+        print(f"real_hub.py: retrying {path} in {wait} s", file=sys.stderr)
+        time.sleep(wait)
 
 
 def validators(h):
@@ -56,8 +69,13 @@ def main():
     if cmd == "heights":
         st = get("/status")["sync_info"]
         latest, earliest = int(st["latest_block_height"]), int(st["earliest_block_height"])
-        hs = [latest - 300 - 300 * i for i in range(10)]
+        n = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+        hs = [latest - 300 - 300 * i for i in range(n)]
         assert min(hs) > earliest, (min(hs), earliest)
+        # Some RPCs report earliest_block_height 0: check the oldest pair is really served.
+        for h in (min(hs), min(hs) + 1, min(hs) + 100):
+            get(f"/commit?height={h}")["signed_header"]
+            get(f"/validators?height={h}&per_page=1")["validators"]
         print(" ".join(map(str, hs)))
     elif cmd == "replay":
         print(replay(int(sys.argv[2])))
