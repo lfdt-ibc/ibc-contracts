@@ -57,6 +57,8 @@ interface IIFT {
     /// form that the counterparty's ICS27-GMP writes: the EIP-55 checksum form for EVM counterparties. In any other
     /// form, such as lowercase, every inbound mint fails with `IFTUnauthorizedMint`.
     /// @dev Reverts if `clientId` already has a bridge. To change a bridge, remove it first.
+    /// @dev The client must already exist on the ICS26 router, otherwise the call reverts. The authority is
+    /// responsible for checking that the client ID resolves to the intended light client.
     /// @param clientId The IBC client identifier on the local chain
     /// @param counterpartyIFTAddress The address of the IFT contract on the counterparty chain
     /// @param iftSendCallConstructor The address of the call constructor for the counterparty chain
