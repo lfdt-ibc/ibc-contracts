@@ -341,3 +341,121 @@ Gas throughput = total network gas of the phase's 4 requests / phase wall time (
 Ed25519 slows down less under concurrency than ML-DSA-65, but it still slows down: by about 6-15% at k = 2 and
 about 60% at k = 4. Concurrency would change the measured ratios to Ed25519, so keep --concurrency 1 for
 latency benchmarks.
+
+## 50 requests per scheme, real-Hub baseline x50 first (16 Dec 2026, run [49756412216](https://github.com/lfdt-ibc/ibc-contracts/actions/runs/49756412216))
+
+Two sequential jobs, strictly one request at a time with no gap, groth16, private cluster, round-robin Ed25519 ->
+ML-DSA-65 + Keccak -> ML-DSA-65 raw. Job bench: 50 real Cosmos Hub updates H -> H+100 (H = 34,339,357 ... 34,354,057,
+300 blocks apart, blocks from https://cosmos-rpc.polkachu.com) through main's unchanged `operator fixtures update-client`
+with the Ed25519 update-client ELF (Wed 16 Dec 09:01-10:01 UTC), then uc-n180-15 x50 per scheme. Job bench-2, started
+after bench had finished: uc-n50-11 then uc-n50-38, x50 per scheme. 500 requests, all fulfilled, no lookup errors; on
+the cluster's created_at / fulfilled_at no two requests overlapped, including across runs and jobs. Files in
+[results/49756412216](results/49756412216/).
+
+Our time is quantized in ~2 s steps: the SP1 SDK polls for the proof every 2 s. Network time is in whole seconds. The
+bootstrap intervals below (10,000 resamples of each scheme's 50 requests, 95%, ratio of medians) are therefore narrow
+and lumpy; read them as "the median ratio is stable", not as precision to the last digit.
+
+### Real-Hub baseline x50 vs synthetic Ed25519 uc-n180-15 x50
+
+| | real Hub headers (50) | synthetic ed25519-n180-15 (50) |
+|---|---:|---:|
+| network: median / p95 / p99 / min / max | 19.0 / 21.0 / 22.5 / 16.0 / 23.0 s | 19.0 / 22.0 / 29.1 / 15.0 / 36.0 s |
+| wall (real) / our time to proof (synthetic): median / p95 / p99 / min / max | 72.1 / 74.2 / 76.4 / 67.9 / 76.4 s | 21.8 / 23.9 / 32.3 / 17.7 / 38.3 s |
+| prover gas | 7,854,108 - 7,897,816 | 7,889,039 |
+| cycles | 7,305,332 - 7,357,323 | 7,348,631 |
+| signatures verified | 15 on every request | 15 |
+
+Difference of network medians, real - synthetic: +0.0 s (bootstrap 95% CI [+0.0, +1.0] s). Real gas is -0.44% to
++0.11% of the synthetic fixture's. The real requests' wall time includes ~50 s that `fixtures update-client` spends
+before submitting, so it is not comparable with our time to proof.
+
+### uc-n180-15-x50: N = 180, 15 signatures (10:01-11:21 UTC, job bench)
+
+| scheme | ours: median | p95 | p99 | min | max | network: median | p95 | p99 | min | max | gas (= local) | gas x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 21.8 | 23.9 | 32.3 | 17.7 | 38.3 | 19.0 | 22.0 | 29.1 | 15.0 | 36.0 | 7,889,039 | 1.00 |
+| ML-DSA-65 + Keccak | 31.6 | 36.8 | 82.9 | 29.4 | 126.2 | 27.0 | 33.0 | 78.4 | 26.0 | 121.0 | 65,721,971 | 8.33 |
+| ML-DSA-65 raw | 38.8 | 41.0 | 63.9 | 34.6 | 78.1 | 34.0 | 36.0 | 58.8 | 28.0 | 74.0 | 94,286,198 | 11.95 |
+
+| ratio to Ed25519 (median) | ours [95% CI] | network [95% CI] | gap, ours |
+|---|---:|---:|---:|
+| ML-DSA-65 + Keccak | 1.45 [1.44, 1.45] | 1.42 [1.42, 1.47] | +9.8 s |
+| ML-DSA-65 raw | 1.77 [1.77, 1.79] | 1.79 [1.74, 1.79] | +16.9 s |
+
+### uc-n50-11-x50: N = 50, 11 signatures (11:40-12:37 UTC, job bench-2)
+
+| scheme | ours: median | p95 | p99 | min | max | network: median | p95 | p99 | min | max | gas (= local) | gas x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 18.9 | 20.9 | 21.0 | 16.9 | 21.0 | 17.0 | 18.0 | 18.5 | 15.0 | 19.0 | 2,925,673 | 1.00 |
+| ML-DSA-65 + Keccak | 21.7 | 24.7 | 26.2 | 19.6 | 26.6 | 19.0 | 21.5 | 22.0 | 17.0 | 22.0 | 30,296,311 | 10.36 |
+| ML-DSA-65 raw | 26.6 | 30.6 | 30.7 | 24.5 | 30.7 | 23.0 | 27.0 | 27.5 | 20.0 | 28.0 | 51,252,816 | 17.52 |
+
+| ratio to Ed25519 (median) | ours [95% CI] | network [95% CI] | gap, ours |
+|---|---:|---:|---:|
+| ML-DSA-65 + Keccak | 1.15 [1.15, 1.20] | 1.12 [1.12, 1.18] | +2.8 s |
+| ML-DSA-65 raw | 1.41 [1.36, 1.41] | 1.35 [1.29, 1.38] | +7.7 s |
+
+### uc-n50-38-x50: N = 50, 38 signatures (12:38-14:02 UTC, job bench-2)
+
+| scheme | ours: median | p95 | p99 | min | max | network: median | p95 | p99 | min | max | gas (= local) | gas x Ed25519 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ed25519 | 21.4 | 23.5 | 24.5 | 21.3 | 25.4 | 19.0 | 21.0 | 22.0 | 18.0 | 22.0 | 5,460,898 | 1.00 |
+| ML-DSA-65 + Keccak | 33.1 | 35.2 | 35.2 | 29.1 | 35.2 | 29.0 | 30.5 | 31.0 | 25.0 | 31.0 | 76,055,736 | 13.93 |
+| ML-DSA-65 raw | 46.3 | 46.5 | 46.5 | 42.3 | 46.5 | 38.0 | 39.0 | 39.5 | 35.0 | 40.0 | 148,463,113 | 27.19 |
+
+| ratio to Ed25519 (median) | ours [95% CI] | network [95% CI] | gap, ours |
+|---|---:|---:|---:|
+| ML-DSA-65 + Keccak | 1.55 [1.55, 1.55] | 1.53 [1.45, 1.53] | +11.8 s |
+| ML-DSA-65 raw | 2.17 [2.08, 2.17] | 2.00 [1.90, 2.05] | +24.9 s |
+
+### Summary (medians, 50 requests per scheme)
+
+| N | sigs | scheme | time to proof | gap to Ed25519 | time x Ed25519 | network | prover gas | gas x Ed25519 |
+|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 180 | 15 | Ed25519 | 21.8 s | - | 1.00 | 19.0 s | 7.89M | 1.00 |
+| 180 | 15 | ML-DSA-65 + Keccak | 31.6 s | +9.8 s | 1.45 | 27.0 s | 65.72M | 8.33 |
+| 180 | 15 | ML-DSA-65 raw | 38.8 s | +16.9 s | 1.77 | 34.0 s | 94.29M | 11.95 |
+| 50 | 11 | Ed25519 | 18.9 s | - | 1.00 | 17.0 s | 2.93M | 1.00 |
+| 50 | 11 | ML-DSA-65 + Keccak | 21.7 s | +2.8 s | 1.15 | 19.0 s | 30.30M | 10.36 |
+| 50 | 11 | ML-DSA-65 raw | 26.6 s | +7.7 s | 1.41 | 23.0 s | 51.25M | 17.52 |
+| 50 | 38 | Ed25519 | 21.4 s | - | 1.00 | 19.0 s | 5.46M | 1.00 |
+| 50 | 38 | ML-DSA-65 + Keccak | 33.1 s | +11.8 s | 1.55 | 29.0 s | 76.06M | 13.93 |
+| 50 | 38 | ML-DSA-65 raw | 46.3 s | +24.9 s | 2.17 | 38.0 s | 148.46M | 27.19 |
+
+### Compared with the 10-request runs (medians, ours / network; time x Ed25519)
+
+10-request runs: Tue 15 Dec 13:04 (49543837805, 10 s gap), Wed 16 Dec 02:40 (49700907994, no gap), Wed 16 Dec 04:08
+(49711595873, no gap). This run: Wed 16 Dec 10:01 / 11:40 / 12:38, no gap.
+
+| N / sigs | scheme | Tue 15 | Wed 16 02:40 | Wed 16 04:08 | x50, Wed 16 | time x Ed25519: 15 / 16a / 16b / x50 |
+|---|---|---:|---:|---:|---:|---:|
+| 180 / 15 | Ed25519 | 21.6 / 19.0 | 20.3 / 18.5 | 21.7 / 19.0 | 21.8 / 19.0 | 1.00 / 1.00 / 1.00 / 1.00 |
+| 180 / 15 | ML-DSA-65 + Keccak | 32.2 / 28.0 | 30.4 / 27.0 | 31.0 / 27.0 | 31.6 / 27.0 | 1.49 / 1.50 / 1.43 / 1.45 |
+| 180 / 15 | ML-DSA-65 raw | 37.7 / 34.0 | 36.4 / 32.5 | 37.0 / 32.5 | 38.8 / 34.0 | 1.75 / 1.79 / 1.71 / 1.77 |
+| 50 / 11 | Ed25519 | 21.3 / 19.0 | 21.0 / 18.5 | 19.9 / 18.0 | 18.9 / 17.0 | 1.00 / 1.00 / 1.00 / 1.00 |
+| 50 / 11 | ML-DSA-65 + Keccak | 23.9 / 21.5 | 23.6 / 22.0 | 24.5 / 22.0 | 21.7 / 19.0 | 1.12 / 1.12 / 1.23 / 1.15 |
+| 50 / 11 | ML-DSA-65 raw | 26.6 / 24.0 | 28.3 / 24.5 | 28.3 / 24.5 | 26.6 / 23.0 | 1.25 / 1.35 / 1.42 / 1.41 |
+| 50 / 38 | Ed25519 | 23.6 / 21.5 | 23.4 / 21.0 | 24.7 / 22.0 | 21.4 / 19.0 | 1.00 / 1.00 / 1.00 / 1.00 |
+| 50 / 38 | ML-DSA-65 + Keccak | 34.6 / 31.0 | 34.7 / 31.0 | 35.1 / 31.0 | 33.1 / 29.0 | 1.47 / 1.48 / 1.42 / 1.55 |
+| 50 / 38 | ML-DSA-65 raw | 45.8 / 40.5 | 46.0 / 40.0 | 45.9 / 39.0 | 46.3 / 38.0 | 1.94 / 1.97 / 1.86 / 2.17 |
+
+### Trend over the run (median of each block of 10 requests per scheme, in time order)
+
+| run | scheme | our time, blocks 1-5 | network, blocks 1-5 |
+|---|---|---|---|
+| real-hub-baseline-x50 (09:01-10:01) | Ed25519, real | - | 19.5 / 19.5 / 19.0 / 19.0 / 19.0 |
+| uc-n180-15-x50 | Ed25519 | 21.8 / 21.8 / 21.8 / 21.9 / 21.9 | 18.0 / 18.5 / 19.0 / 20.0 / 19.0 |
+| uc-n180-15-x50 | ML-DSA-65 + Keccak | 31.5 / 31.6 / 31.6 / 32.8 / 31.7 | 27.0 / 27.5 / 27.0 / 28.0 / 27.5 |
+| uc-n180-15-x50 | ML-DSA-65 raw | 38.7 / 38.9 / 38.8 / 38.8 / 38.9 | 34.0 / 34.0 / 33.5 / 34.0 / 34.0 |
+| uc-n50-11-x50 | Ed25519 | 18.9 / 18.9 / 18.9 / 18.9 / 18.9 | 18.0 / 17.0 / 17.0 / 17.0 / 16.0 |
+| uc-n50-11-x50 | ML-DSA-65 + Keccak | 23.6 / 21.7 / 21.7 / 21.7 / 21.6 | 20.0 / 19.0 / 20.0 / 19.0 / 19.0 |
+| uc-n50-11-x50 | ML-DSA-65 raw | 26.6 / 24.6 / 26.6 / 26.6 / 26.6 | 23.0 / 22.0 / 22.5 / 22.5 / 23.0 |
+| uc-n50-38-x50 | Ed25519 | 21.4 / 21.4 / 21.4 / 21.4 / 21.3 | 19.0 / 19.0 / 19.0 / 19.0 / 20.0 |
+| uc-n50-38-x50 | ML-DSA-65 + Keccak | 33.1 / 33.1 / 33.2 / 33.2 / 32.1 | 29.0 / 29.0 / 29.0 / 29.0 / 28.5 |
+| uc-n50-38-x50 | ML-DSA-65 raw | 46.3 / 45.4 / 45.4 / 45.4 / 45.3 | 38.5 / 38.0 / 38.5 / 38.0 / 38.5 |
+
+No trend over the ~5 h: within every run the block medians stay within one ~2 s polling step of each other (in
+uc-n50-11 the first Keccak block is one step higher and the second raw block one step lower). The only disturbance was a burst of four slow
+requests in uc-n180-15 between 10:59 and 11:03 UTC (raw #37 49.1 s, raw #38 78.1 s, Ed25519 #39 38.3 s, Keccak #39
+126.2 s, with matching network times), which sets that run's p99 and max but not its medians.
