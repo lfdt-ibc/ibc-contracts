@@ -8,7 +8,7 @@
 #                             time, no gap -> out/cluster-<run>.* (needs NETWORK_PRIVATE_KEY)
 #     runs: uc-15 uc-63 (180 validators, height 34285856), and from height 34323399:
 #           uc-n180-15 uc-n180-63 (180), uc-n100-14 uc-n100-57 (top 100), uc-n50-11 uc-n50-38 (top 50)
-#     <run>-x50 (uc-n180-15-x50, uc-n50-11-x50, uc-n50-38-x50): the same with 50 requests per scheme
+#     <run>-x50 (uc-n180-15-x50, uc-n180-63-x50, uc-n50-11-x50, uc-n50-38-x50): the same with 50 requests per scheme
 #   bench.sh cluster real-hub-baseline   10 real Hub updates only -> out/real-hub-baseline/
 #   bench.sh cluster real-hub-baseline-x50   the same with 50 -> out/real-hub-baseline-x50/
 #   bench.sh cluster concurrency-test    16 ML-DSA-65 + Keccak n180-15 requests in 4 phases of 4:
@@ -121,7 +121,7 @@ bench() {
 }
 
 # Cluster runs: name -> fixture suffix (fixtures/{ed25519,mldsa65}-<suffix>.json).
-CLUSTER_RUNS="real-hub-baseline real-hub-baseline-x50 concurrency-test concurrency-test-ed25519 uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38 uc-n180-15-x50 uc-n50-11-x50 uc-n50-38-x50"
+CLUSTER_RUNS="real-hub-baseline real-hub-baseline-x50 concurrency-test concurrency-test-ed25519 uc-15 uc-63 uc-n180-15 uc-n180-63 uc-n100-14 uc-n100-57 uc-n50-11 uc-n50-38 uc-n180-15-x50 uc-n180-63-x50 uc-n50-11-x50 uc-n50-38-x50"
 
 cluster() {
   local run=${1:-} n reqs=10
