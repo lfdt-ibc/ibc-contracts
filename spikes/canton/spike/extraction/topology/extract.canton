@@ -1,0 +1,109 @@
+// Extraction on P2 (relayer's participant) using only console commands (testing feature flag) and
+// Canton's own (de)serializers/decryption, linked in-process. No Canton source modifications.
+import com.digitalasset.canton.protocol.messages._
+import com.digitalasset.canton.sequencing.protocol._
+import com.digitalasset.canton.data._
+import com.digitalasset.canton.store.SessionKeyStoreWithNoEviction
+import com.digitalasset.canton.tracing.TraceContext
+import com.digitalasset.canton.lifecycle.FutureUnlessShutdown
+import com.digitalasset.canton.serialization.DefaultDeserializationError
+import scala.concurrent.Await
+import scala.concurrent.duration._
+
+implicit val tc: TraceContext = TraceContext.empty
+implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.global
+def await[A](f: FutureUnlessShutdown[A]): A = Await.result(f.unwrap, 60.seconds).onShutdown(sys.error("shutdown"))
+def hex(b: Array[Byte]) = b.map("%02x".format(_)).mkString
+
+utils.retry_until_true(participant2.ledger_api.updates.transactions(Set(relayer), completeAfter = 1).nonEmpty)
+// wait until P2 has processed the result
+Thread.sleep(2000)
+
+val events = participant2.testing.sequencer_messages(psid, limit = PositiveInt.tryCreate(100000))
+val delivers = events.flatMap(_.underlying.toList).map(se => (se, se.content)).collect { case (se, d: Deliver[_]) => (se, d.asInstanceOf[Deliver[Batch[DefaultOpenEnvelope]]]) }
+println(s"P2 delivered events: ${delivers.size}")
+
+val target = updateId // "1220" + hex(root hash)
+val resultHits = for {
+  (se, d) <- delivers
+  env <- d.batch.envelopes
+  spm <- env.protocolMessage match { case s: SignedProtocolMessage[_] => List(s); case _ => Nil }
+  crm <- spm.message match { case c: ConfirmationResultMessage => List(c); case _ => Nil }
+  if hex(crm.rootHash.unwrap.getCryptographicEvidence.toByteArray) == target
+} yield (se, d, spm, crm)
+require(resultHits.size == 1, s"expected one result, got ${resultHits.size}")
+val (resultSe, resultDeliver, spm, crm) = resultHits.head
+println(s"RESULT at ${resultDeliver.timestamp} requestId=${crm.requestId} verdict=${crm.verdict} sigs=${spm.signatures.size}")
+
+// (a) the signed confirmation result
+writeBytes("crm_content.bin", spm.typedMessage.getCryptographicEvidence.toByteArray)     // bytes the mediators signed (pre-hash)
+writeBytes("crm_signed_protocol_message.bin", spm.toByteString.toByteArray)                // whole SignedProtocolMessage (versioned)
+spm.signatures.zipWithIndex.foreach { case (s, i) => writeBytes(s"crm_sig_$i.bin", s.toProtoV30.toByteArray) }
+writeBytes("result_sequenced_event.bin", resultSe.toByteString.toByteArray)                 // SignedContent[SequencedEvent] as received from sequencer
+writeText("result_meta.txt", s"result_ts=${resultDeliver.timestamp}\nrequest_id=${crm.requestId}\nupdate_id=$updateId\ncontract_id=$createdCid\npsid=${psid.toProtoPrimitive}\n")
+
+// (b) the confirmation request at requestId: find our EncryptedViewMessage and decrypt with P2's keys
+val reqTs = crm.requestId.unwrap
+val (reqSe, reqDeliver) = delivers.find(_._2.timestamp == reqTs).getOrElse(sys.error("request event not found"))
+val evms = reqDeliver.batch.envelopes.map(_.protocolMessage).collect { case e: EncryptedViewMessage[_] => e }
+println(s"REQUEST at $reqTs: envelopes=${reqDeliver.batch.envelopes.size} encryptedViews=${evms.size}")
+writeBytes("request_sequenced_event.bin", reqSe.toByteString.toByteArray)
+
+// A named class (not a lambda): Scala lifts lambda bodies into static methods of the script object, and calling those
+// from a Canton thread while the script object is still initialising deadlocks on the JVM class-init lock.
+class LightTreeDeser(ctx: LightTransactionViewTreeDeserializationContext, pv: com.digitalasset.canton.version.ProtocolVersion)
+    extends (com.google.protobuf.ByteString => Either[com.digitalasset.canton.serialization.DeserializationError, LightTransactionViewTree]) {
+  def apply(bytes: com.google.protobuf.ByteString) =
+    LightTransactionViewTree.fromByteString(ctx, pv)(bytes) match {
+      case Left(err) => Left(DefaultDeserializationError(err.message))
+      case Right(v) => Right(v)
+    }
+}
+
+// NB: all of this runs inside a function so that callbacks on other threads only capture locals
+// (touching fields of the script object while it is still initialising deadlocks on the class-init lock).
+def decryptViews(evms: Seq[EncryptedViewMessage[_]], reqTs: com.digitalasset.canton.data.CantonTimestamp, target: String): Unit = {
+  implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.global
+  val staticParams = sequencer1.synchronizer_parameters.static.get().toInternal.fold(e => sys.error(e), identity)
+  val cryptoClient = participant2.testing.crypto_api().forSynchronizer(psid, staticParams).getOrElse(sys.error("no crypto client"))
+  val snap = await(cryptoClient.awaitSnapshot(reqTs))
+  val pure = snap.pureCrypto
+  val ctx = LightTransactionViewTreeDeserializationContext(pure, EncryptedViewMessage.computeRandomnessLength(pure), staticParams.synchronizerLimits)
+  val sks = new SessionKeyStoreWithNoEviction()
+  evms.zipWithIndex.foreach { case (evm, i) =>
+    val res = await(EncryptedViewMessage.decryptFor(snap, sks, evm.asInstanceOf[EncryptedViewMessage[ViewType.TransactionViewType]], participant2.id)(
+      new LightTreeDeser(ctx, staticParams.protocolVersion)
+    ).value)
+    res match {
+      case Left(err) => println(s"DECRYPT $i FAILED: $err")
+      case Right(mvt) =>
+        mvt.viewTrees.forgetNE.zipWithIndex.foreach { case (lvt, j) =>
+          val rh = hex(lvt.tree.rootHash.unwrap.getCryptographicEvidence.toByteArray)
+          println(s"DECRYPTED view $i/$j rootHash=$rh matches=${rh == target} viewHash=${lvt.viewHash}")
+          writeBytes(s"light_view_tree_${i}_${j}.bin", lvt.toByteString.toByteArray)
+          writeBytes(s"gen_transaction_tree_${i}_${j}.bin", lvt.tree.toProtoV30.toByteArray)
+          writeText(s"light_view_tree_${i}_${j}.txt", lvt.toString)
+        }
+    }
+  }
+
+}
+decryptViews(evms, reqTs, target)
+
+// topology: mediator group + mediator keys as seen by P2 (synchronizer store)
+val med = participant2.topology.mediators.list(psid.logical)
+println("MEDIATOR_STATE " + med)
+val o2k = participant2.topology.owner_to_key_mappings.list(store = psid.logical)
+o2k.filter(_.item.member.code.threeLetterId.unwrap == "MED").foreach(r => println("O2K " + r.item))
+// Export every signed topology transaction of the synchronizer store, as P2 sees it (bytes as stored/sequenced).
+val topoTxs = participant2.topology.transactions.list(store = psid.logical, timeQuery = com.digitalasset.canton.topology.store.TimeQuery.Range(None, None)).result
+Files.createDirectories(outDir.resolve("topology"))
+val idx = new StringBuilder
+topoTxs.zipWithIndex.foreach { case (stx, i) =>
+  val tx = stx.transaction
+  val name = f"topology/${i}%03d_${tx.mapping.code.code}.bin"
+  writeBytes(name, tx.toByteString.toByteArray)
+  idx.append(s"$name\t${tx.mapping.code}\tserial=${tx.serial}\top=${tx.operation}\tvalidFrom=${stx.validFrom.value}\tvalidUntil=${stx.validUntil.map(_.value)}\tproposal=${tx.isProposal}\t${tx.mapping.toString.replace("\n"," ")}\n")
+}
+writeText("topology/index.tsv", idx.toString)
+println(s"exported ${topoTxs.size} topology transactions")

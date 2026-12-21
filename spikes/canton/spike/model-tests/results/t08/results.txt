@@ -1,0 +1,17 @@
+INFO psid=model::122060ee552cd8d944085982a087fd2c205dea5b269ae0697f12bb7e97a541a6262d::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT seq 1: commandId=recv-1 code=0 msg=
+RESULT seq 1: commandId=timeout-1 code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,5993e57b): Rejected transaction is referring to locked contracts 
+RESULT seq 1: committed=1 of 2
+RESULT seq 2: commandId=recv-2 code=0 msg=
+RESULT seq 2: commandId=timeout-2 code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,acec8e2b): Rejected transaction is referring to locked contracts 
+RESULT seq 2: committed=1 of 2
+RESULT seq 3: commandId=recv-3 code=0 msg=
+RESULT seq 3: commandId=timeout-3 code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,7a72f3de): Rejected transaction is referring to locked contracts 
+RESULT seq 3: committed=1 of 2
+RESULT seq 4: commandId=recv-4 code=0 msg=
+RESULT seq 4: commandId=timeout-4 code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,fed09fb9): Rejected transaction is referring to locked contracts 
+RESULT seq 4: committed=1 of 2
+RESULT seq 5: commandId=recv-5 code=0 msg=
+RESULT seq 5: commandId=timeout-5 code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,88163406): Rejected transaction is referring to locked contracts 
+RESULT seq 5: committed=1 of 2
+RESULT PacketOutcomes at issuer: List(1:received, 2:received, 3:received, 4:received, 5:received)

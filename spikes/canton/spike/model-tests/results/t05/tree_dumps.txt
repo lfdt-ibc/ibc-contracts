@@ -1,0 +1,35 @@
+== mt_m1 stored event at request ts
+SequencedEvent ts=1797517317528885
+  envelopes: 2
+  [0] InformeeMessage
+    GenTransactionTree
+      SubmitterMetadata (v32) (303 B)
+      CommonMetadata (v30) (164 B)
+      ParticipantMetadata: BLINDED 1220871d8a87b8a6ea6d..
+      TransactionView
+        ViewCommonData (v30): informees=['alice', 'issuer', 'p_alice'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(0, 1), (1, 1)], 'threshold': 2}]
+        ViewParticipantData: BLINDED 1220a6d6c392f2985b8b..
+        TransactionView
+          ViewCommonData (v30): informees=['alice', 'issuer', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1), (2, 1)], 'threshold': 2}]
+          ViewParticipantData: BLINDED 1220aa78aa107a58ee30..
+  [1] RootHashMessage
+      root_hash=1220fda51433a7f7fe23e6e8e6334d66119c6039224b68a327385fa6e4d0c8334589
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData'] blinded=['ParticipantMetadata', 'ViewParticipantData', 'ViewParticipantData']
+== mt_m2 stored event at request ts
+SequencedEvent ts=1797517317528885
+  envelopes: 2
+  [0] InformeeMessage
+    GenTransactionTree
+      SubmitterMetadata (v32) (303 B)
+      CommonMetadata (v30) (164 B)
+      ParticipantMetadata: BLINDED 1220871d8a87b8a6ea6d..
+      TransactionView
+        ViewCommonData (v30): informees=['alice', 'issuer', 'p_alice'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(0, 1), (1, 1)], 'threshold': 2}]
+        ViewParticipantData: BLINDED 1220a6d6c392f2985b8b..
+        TransactionView
+          ViewCommonData (v30): informees=['alice', 'issuer', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1), (2, 1)], 'threshold': 2}]
+          ViewParticipantData: BLINDED 1220aa78aa107a58ee30..
+  [1] RootHashMessage
+      root_hash=1220fda51433a7f7fe23e6e8e6334d66119c6039224b68a327385fa6e4d0c8334589
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData'] blinded=['ParticipantMetadata', 'ViewParticipantData', 'ViewParticipantData']
+exit=0

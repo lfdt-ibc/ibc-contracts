@@ -1,0 +1,6 @@
+INFO psid=model::1220ffd2155614d3e5212f0f247dff5bad5f6ba8dee3a4bb26c06fbb5a77097aa188::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT T7a alice creates Holding(issuer, alice) without issuer authority FAILED: CommandFailure Command execution failed.
+RESULT T7a alice creates Attestation(operator=issuer) FAILED: CommandFailure Command execution failed.
+RESULT T7b issuer-only Attestation committed update_id=122016b57a9c3047522855de048561cb3e29503f95418b8ad587acf347facf212930; mediator verdict=Approve; signatures=2 by List(Signature(signature = 3045022100c2, format = DER, signedBy = 122093c64773..., signingAlgorithmSpec = Some(EC-DSA-SHA256), Signature(signature = 3046022100e9, format = DER, signedBy = 1220f1178abd..., signingAlgorithmSpec = Some(EC-DSA-SHA256))
+RESULT T7b events: created Attestation 00efdeffa20d.. signatories=Vector(issuer) args=operator=issuer,claim=packet commitments/ports/transfer/channels/channel-0/sequences/99 = 0xdeadbeef (never sent),observers=List(Vector(Value(Party(alice
+RESULT T7c Preapproval 00669f7e9417.. signatories=Vector(issuer, sally) observers=Vector(alice)

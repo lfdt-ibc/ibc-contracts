@@ -1,0 +1,113 @@
+module Model where
+
+import DA.Action (void, when)
+
+-- A token holding co-signed by the issuer and the owner.
+template Holding
+  with
+    issuer : Party
+    owner : Party
+    amount : Int
+  where
+    signatory issuer, owner
+    ensure amount > 0
+
+    -- Alice transfers qty to the receiver of a preapproval; any remainder goes back to her as change.
+    choice Transfer : ContractId Holding
+      with
+        preapproval : ContractId Preapproval
+        qty : Int
+      controller owner
+      do
+        assertMsg "qty must be in (0, amount]" (qty > 0 && qty <= amount)
+        when (qty < amount) $ void $ create this with amount = amount - qty
+        exercise preapproval Receive with sender = owner; qty
+
+-- Issuer offers a holding; owner accepts (gives both signatures).
+template HoldingOffer
+  with
+    issuer : Party
+    owner : Party
+    amount : Int
+  where
+    signatory issuer
+    observer owner
+    choice AcceptHolding : ContractId Holding
+      controller owner
+      do create Holding with issuer; owner; amount
+
+-- Propose/accept co-signing: the receiver proposes, the issuer accepts.
+template PreapprovalProposal
+  with
+    issuer : Party
+    receiver : Party
+    senders : [Party]
+  where
+    signatory receiver
+    observer issuer
+    choice ApprovePreapproval : ContractId Preapproval
+      controller issuer
+      do create Preapproval with issuer; receiver; senders
+
+-- Standing authorization (issuer + receiver) to receive holdings from the listed senders.
+template Preapproval
+  with
+    issuer : Party
+    receiver : Party
+    senders : [Party]
+  where
+    signatory issuer, receiver
+    observer senders
+    nonconsuming choice Receive : ContractId Holding
+      with
+        sender : Party
+        qty : Int
+      controller sender
+      do
+        assertMsg "sender not preapproved" (sender `elem` senders)
+        create Holding with issuer; owner = receiver; amount = qty
+
+-- T7(b): a contract whose only signatory is the operator, with arbitrary content.
+template Attestation
+  with
+    operator : Party
+    claim : Text
+    observers : [Party]
+  where
+    signatory operator
+    observer observers
+
+-- T8: one tracker per packet; recvPacket and timeoutPacket both consume it.
+template ReceiptTracker
+  with
+    chain : Party
+    receiverRelayer : Party
+    timeoutRelayer : Party
+    sequence : Int
+  where
+    signatory chain
+    observer receiverRelayer, timeoutRelayer
+    choice RecvPacket : ContractId PacketOutcome
+      controller receiverRelayer
+      do create PacketOutcome with chain; sequence; outcome = "received"; observers = [receiverRelayer, timeoutRelayer]
+    choice TimeoutPacket : ContractId PacketOutcome
+      controller timeoutRelayer
+      do create PacketOutcome with chain; sequence; outcome = "timed-out"; observers = [receiverRelayer, timeoutRelayer]
+
+template PacketOutcome
+  with
+    chain : Party
+    sequence : Int
+    outcome : Text
+    observers : [Party]
+  where
+    signatory chain
+    observer observers
+
+-- T13: a contract signed by a (consortium) party.
+template ConsortiumRecord
+  with
+    consortium : Party
+    note : Text
+  where
+    signatory consortium

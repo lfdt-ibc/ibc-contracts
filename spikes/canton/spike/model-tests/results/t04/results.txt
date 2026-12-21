@@ -1,0 +1,8 @@
+INFO psid=model::122001a2a96e8cc9805a8a6465cda50eb23511d1a8375d82fe28caa6381354dff05d::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO transfer update_id=122017c2071d96ba715382758198388bde10a952d8eb77bb38fd284aba3c89923c47 request_ts=1797515776324955 result_ts=1797515776668255 verdict=Approve mediator_sigs=2
+RESULT P_issuer ACS holdings (party issuer): List(00a92989b84b..(owner=alice, amount=70), 000d4f225538..(owner=sally, amount=30))
+RESULT P_alice  ACS holdings (party alice):  List(00a92989b84b..(owner=alice, amount=70))
+RESULT P_sally  ACS holdings (party sally):  List(000d4f225538..(owner=sally, amount=30))
+RESULT P_issuer Ledger API view of the transfer: exercised Transfer on Holding 00fe77f6265b.. consuming=true actors=Vector(alice) | created Holding 00a92989b84b.. signatories=Vector(alice, issuer) args=issuer=issuer,owner=alice,amount=70 | exercised Receive on Preapproval 0097ea6452bd.. consuming=false actors=Vector(alice) | created Holding 000d4f225538.. signatories=Vector(issuer, sally) args=issuer=issuer,owner=sally,amount=30
+RESULT P_issuer decrypted view ViewPosition("")
+RESULT P_issuer decrypted view ViewPosition("", "")

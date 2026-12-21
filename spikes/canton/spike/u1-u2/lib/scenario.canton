@@ -1,0 +1,96 @@
+// U1/U2 scenario: realistic IBC send in ONE transaction + forgery attempts; extraction on the relayer's participant.
+import com.digitalasset.canton.topology.store.TimeQuery
+val destClient = "07-tendermint-0"
+val timeoutTs = 1797700000L
+val receiver = "cosmos1qypqxpq9qcrsszg2pvxq6rs0zqg3yyc5lzv7xu"
+
+// ---- setup
+def cs(clientId: String, observers: Seq[PartyId]) = created(p_core.ledger_api.commands.submit(Seq(core), Seq(createCmd("ClientState",
+  "core" -> vP(core), "clientId" -> vT(clientId), "counterpartyClientId" -> vT(destClient), "nextSeq" -> vI(1),
+  "relayer" -> vP(relayer), "apps" -> vL(vP(ift)), "observers" -> vL(observers.map(vP): _*)))), "ClientState").head
+val csA = cs("canton-0", Seq(ift, user))            // relayer NOT a ClientState observer
+val csC = cs("canton-1", Seq(ift, user, relayer))   // relayer IS a ClientState observer (shape C)
+val app = created(p_ift.ledger_api.commands.submit(Seq(ift), Seq(createCmd("IftApp", "ift" -> vP(ift), "users" -> vL(vP(user))))), "IftApp").head
+def holding(amount: Long) = {
+  val offer = created(p_ift.ledger_api.commands.submit(Seq(ift), Seq(createCmd("HoldingOffer", "ift" -> vP(ift), "owner" -> vP(user), "amount" -> vI(amount)))), "HoldingOffer").head
+  waitSees(p_user, user, offer)
+  created(p_user.ledger_api.commands.submit(Seq(user), Seq(exCmd("HoldingOffer", offer, "Accept"))), "Holding").head
+}
+Seq(csA, csC, app).foreach(c => waitSees(p_user, user, c))
+
+var knownCommitments = Set.empty[String]
+def newRelayerContract(entity: String): (String, Map[String, Any]) = {
+  var found: Option[(String, Map[String, Any])] = None
+  utils.retry_until_true {
+    found = acs(p_relayer, relayer).filter(_.templateId.entityName == entity).find(c => !knownCommitments.contains(c.contractId)).map(c => (c.contractId, c.arguments))
+    found.nonEmpty
+  }
+  knownCommitments += found.get._1
+  found.get
+}
+
+// ---- extraction (route A) of everything the relayer's participant holds for an update
+def extract(name: String, updateId: String, cid: String, args: Map[String, Any], extra: Map[String, String]): Unit = {
+  val dir = outDir.resolve(name); Files.createDirectories(dir)
+  utils.retry_until_true(findResult(p_relayer, updateId).nonEmpty)
+  val (d, spm, crm) = findResult(p_relayer, updateId).head
+  val se = delivers(p_relayer).find(_._2.timestamp == d.timestamp).get._1
+  Files.write(dir.resolve("result_sequenced_event.bin"), se.toByteString.toByteArray)
+  val reqTs = crm.requestId.unwrap
+  val reqEv = delivers(p_relayer).find(_._2.timestamp == reqTs).get
+  Files.write(dir.resolve("request_sequenced_event.bin"), reqEv._1.toByteString.toByteArray)
+  val views = decryptViewsAt(p_relayer, reqTs)
+  var n = 0
+  views.foreach { case (i, r) => r match {
+    case Left(e) => emit("RESULT", s"$name: relayer cannot decrypt view message $i: ${oneLine(e, 200)}")
+    case Right(ts) => ts.zipWithIndex.foreach { case (t, j) =>
+      Files.write(dir.resolve(s"light_view_tree_${i}_${j}.bin"), t.toByteString.toByteArray)
+      Files.write(dir.resolve(s"light_view_tree_${i}_${j}.txt"), t.toString.getBytes("UTF-8"))
+      n += 1
+      emit("RESULT", s"$name: relayer decrypted view ${t.viewPosition}")
+    }
+  } }
+  val meta = Map("update_id" -> updateId, "contract_id" -> cid, "request_ts" -> reqTs.toMicros.toString, "result_ts" -> d.timestamp.toMicros.toString,
+    "psid" -> psid.toProtoPrimitive, "package_id" -> pkgId, "core" -> core.toProtoPrimitive, "ift" -> ift.toProtoPrimitive,
+    "user" -> user.toProtoPrimitive, "relayer" -> relayer.toProtoPrimitive, "dest_client" -> destClient, "timeout_ts" -> timeoutTs.toString,
+    "receiver" -> receiver, "leaf_path" -> args("path").toString, "leaf_value" -> args("value").toString) ++ extra
+  Files.write(dir.resolve("meta.tsv"), meta.map { case (k, v) => s"$k\t$v" }.mkString("\n").getBytes("UTF-8"))
+  emit("RESULT", s"$name: update_id=$updateId verdict=${crm.verdict} relayer request envelopes: ${envelopeSummary(reqEv._2)}; decrypted trees=$n")
+}
+
+def send(name: String, h: String, client: String, qty: Long, clientId: String, seq: Long): Unit = {
+  val tx = p_user.ledger_api.commands.submit(Seq(user), Seq(exCmd("Holding", h, "Send", "app" -> vC(app), "clientState" -> vC(client),
+    "qty" -> vI(qty), "receiver" -> vT(receiver), "timeoutTs" -> vI(timeoutTs))))
+  emit("RESULT", s"$name: user's Send committed update_id=${tx.updateId}; user sees: ${describeEvents(tx)}")
+  val (cid, args) = newRelayerContract("Commitment")
+  extract(name, tx.updateId, cid, args, Map("client_id" -> clientId, "seq" -> seq.toString, "amount" -> qty.toString, "kind" -> "send"))
+}
+
+// shape A: burn 30 of 100 (change 70); shape B: burn all 70 (no change); shape C: relayer also observes ClientState
+val h1 = holding(100)
+send("A_change", h1, csA, 30, "canton-0", 1)
+val change = acs(p_user, user).filter(_.templateId.entityName == "Holding").head.contractId
+val csA2 = acs(p_user, user).filter(c => c.templateId.entityName == "ClientState" && c.arguments("clientId").toString == "canton-0").head.contractId
+send("B_nochange", change, csA2, 70, "canton-0", 2)
+val h3 = holding(50)
+send("C_relayer_observes_client", h3, csC, 50, "canton-1", 1)
+
+// ---- forgeries (core alone), reusing shape A's path/value
+val aMeta = scala.io.Source.fromFile(outDir.resolve("A_change/meta.tsv").toFile).getLines().map(_.split("\t", 2)).map(a => a(0) -> a(1)).toMap
+def forge(name: String, entity: String, sender: PartyId): Unit = tryRun(s"forgery $name") {
+  val tx = p_core.ledger_api.commands.submit(Seq(core), Seq(createCmd(entity, "core" -> vP(core), "sender" -> vP(sender), "relayer" -> vP(relayer),
+    "path" -> vT(aMeta("leaf_path")), "value" -> vT(aMeta("leaf_value")))))
+  val (cid, args) = newRelayerContract(entity)
+  extract(name, tx.updateId, cid, args, Map("client_id" -> "canton-0", "seq" -> "1", "amount" -> "30", "kind" -> s"forgery:$entity"))
+}
+forge("F1_fake_template", "FakeCommitment", ift)      // different template, core-only signatory, sender field = ift
+forge("F2_sender_is_core", "Commitment", core)        // the real template, but core is both signatories
+forge("F3_core_claims_ift", "Commitment", ift)        // core cannot add ift's signature -> expect authorization error
+
+// ---- topology of the synchronizer as the relayer sees it (mediator group + keys)
+val topoTxs = p_relayer.topology.transactions.list(store = psid.logical, timeQuery = TimeQuery.Range(None, None)).result
+Files.createDirectories(outDir.resolve("topology"))
+topoTxs.zipWithIndex.foreach { case (stx, i) =>
+  Files.write(outDir.resolve(f"topology/${i}%03d_${stx.transaction.mapping.code.code}.bin"), stx.transaction.toByteString.toByteArray)
+}
+emit("RESULT", s"exported ${topoTxs.size} topology transactions")

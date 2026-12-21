@@ -1,0 +1,15 @@
+// T14: request_id == sequencing time of the request event == Ledger API record_time; update_id == root hash.
+for (p <- Seq(p_alice, p_sally)) {
+  val reqEv = delivers(p).find(_._2.timestamp == reqTs)
+  val rhm = reqEv.toList.flatMap(_._2.batch.envelopes.map(_.protocolMessage)).collect { case r: RootHashMessage[_] => hex(r.rootHash.unwrap.getCryptographicEvidence.toByteArray) }
+  val evms = reqEv.toList.flatMap(_._2.batch.envelopes.map(_.protocolMessage)).collect { case e: EncryptedViewMessage[_] => e }
+  emit("RESULT", s"${p.name}: stored event at request_id ts exists=${reqEv.nonEmpty}; it carries RootHashMessage root=${rhm.mkString(",")} (== update_id: ${rhm.forall(_ == updateId) && rhm.nonEmpty}); encrypted view messages=${evms.size}")
+}
+val sallyTx = txOf(p_sally, sally, updateId, 3, TRANSACTION_SHAPE_ACS_DELTA).get
+emit("RESULT", s"request_id=${reqTs.toMicros}")
+emit("RESULT", s"alice Ledger API record_time=${micros(ttx.recordTime.get)} effective_at(ledger time)=${micros(ttx.effectiveAt.get)}")
+emit("RESULT", s"sally Ledger API record_time=${micros(sallyTx.recordTime.get)} effective_at=${micros(sallyTx.effectiveAt.get)}")
+emit("RESULT", s"request_id == record_time (alice, sally): ${micros(ttx.recordTime.get) == reqTs.toMicros}, ${micros(sallyTx.recordTime.get) == reqTs.toMicros}")
+emit("RESULT", s"result (verdict) event ts=${resTs.toMicros} (record time is the REQUEST time, not the verdict time: ${micros(ttx.recordTime.get) != resTs.toMicros})")
+emit("RESULT", s"update_id=$updateId; ConfirmationResultMessage.root_hash=${hex(resCrm.rootHash.unwrap.getCryptographicEvidence.toByteArray)}; equal=${hex(resCrm.rootHash.unwrap.getCryptographicEvidence.toByteArray) == updateId}")
+emit("RESULT", s"ConfirmationResultMessage.request_id=${resCrm.requestId.unwrap.toMicros}")

@@ -1,0 +1,6 @@
+// T4: the issuer, as co-signatory of every holding, sees all of them.
+emit("RESULT", s"P_issuer ACS holdings (party issuer): ${holdings(p_issuer, issuer)}")
+emit("RESULT", s"P_alice  ACS holdings (party alice):  ${holdings(p_alice, alice)}")
+emit("RESULT", s"P_sally  ACS holdings (party sally):  ${holdings(p_sally, sally)}")
+txOf(p_issuer, issuer, updateId, 5, TRANSACTION_SHAPE_LEDGER_EFFECTS).foreach(t => emit("RESULT", s"P_issuer Ledger API view of the transfer: ${describeEvents(t)}"))
+decryptViewsAt(p_issuer, reqTs).foreach { case (i, r) => r.foreach(_.foreach(t => emit("RESULT", s"P_issuer decrypted view ${t.viewPosition}"))) }

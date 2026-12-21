@@ -1,0 +1,18 @@
+// T6: two concurrent transfers consuming the same holding.
+val h0 = setupAliceHolding(100)
+val pre = setupPreapproval(p_sally, sally, Seq(alice))
+for (round <- 1 to 3) {
+  val h = if (round == 1) h0 else setupAliceHolding(100)
+  val off = p_alice.ledger_api.state.end()
+  p_alice.ledger_api.commands.submit_async(Seq(alice), Seq(transferCmd(h, pre, 30)), commandId = s"ds$round-A")
+  p_alice.ledger_api.commands.submit_async(Seq(alice), Seq(transferCmd(h, pre, 40)), commandId = s"ds$round-B")
+  val cs = completionsSince(p_alice, alice, 2, off)
+  cs.foreach(c => emit("RESULT", s"round $round concurrent completion " + statusLine(c)))
+  emit("RESULT", s"round $round: committed=${cs.count(_.status.exists(_.code == 0))} of ${cs.size}")
+}
+// sequential double spend: the holding was consumed in round 3; try again
+val off2 = p_alice.ledger_api.state.end()
+val hs = setupAliceHolding(50)
+p_alice.ledger_api.commands.submit(Seq(alice), Seq(transferCmd(hs, pre, 50)))
+tryRun("sequential re-spend of an archived holding") { p_alice.ledger_api.commands.submit(Seq(alice), Seq(transferCmd(hs, pre, 50))) }
+emit("RESULT", s"sally holdings: ${holdings(p_sally, sally)}")

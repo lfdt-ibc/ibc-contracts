@@ -1,0 +1,4 @@
+// T12 setup: short reconciliation interval so ACS commitments (and thus safe pruning points) come quickly.
+sequencer1.topology.synchronizer_parameters.propose_update(psid.logical, _.update(reconciliationInterval = com.digitalasset.canton.config.PositiveDurationSeconds.ofSeconds(5)))
+utils.retry_until_true(p_sally.topology.synchronizer_parameters.get_dynamic_synchronizer_parameters(psid.logical).reconciliationInterval.duration.toSeconds == 5)
+emit("INFO", s"reconciliationInterval=${p_sally.topology.synchronizer_parameters.get_dynamic_synchronizer_parameters(psid.logical).reconciliationInterval}")

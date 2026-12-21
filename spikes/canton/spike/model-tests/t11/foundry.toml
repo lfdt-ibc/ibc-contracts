@@ -1,0 +1,8 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = ["lib"]
+# ibc/ = the ibc-solidity contracts of this repository (spike ran against commit 4aef90e2)
+remappings = ["ibc/=../../../../../ibc-solidity/contracts/", "forge-std/=lib/forge-std/src/"]
+allow_paths = ["../../../../../ibc-solidity"]
+fs_permissions = [{ access = "read", path = "../out" }]

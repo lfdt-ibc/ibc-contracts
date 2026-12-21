@@ -1,0 +1,3 @@
+INFO psid=model::12204382c954399e0a56648b73c485bc3cf4544e41c8ef4fbf8f63c78fab4dc0d49f::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO transfer update_id=1220fda51433a7f7fe23e6e8e6334d66119c6039224b68a327385fa6e4d0c8334589 request_ts=1797517317528885 result_ts=1797517317858936 verdict=Approve mediator_sigs=2
+INFO see t05.sh output for mediator DB dumps at request ts 1797517317528885

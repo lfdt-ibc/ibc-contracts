@@ -1,0 +1,11 @@
+INFO psid=model::12201706df43e1bafdf3ba3a04eb5a33d38f58c8a993dc59c4aef803bd59474562e5::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO transfer update_id=122027df4c37f0bbed26e3ca150bf2deaa308fb85fbbcb4688a96ea747c1700eefe0 request_ts=1797515680958968 result_ts=1797515681280687 verdict=Approve mediator_sigs=2
+RESULT P_outsider stored events: total=25; at request ts: false; at result ts: false
+RESULT P_outsider events within [request-5s, result+5s]: Vector()
+RESULT p_issuer stored events: total=52; at request ts: true; at result ts: true
+RESULT p_alice stored events: total=44; at request ts: true; at result ts: true
+RESULT p_sally stored events: total=39; at request ts: true; at result ts: true
+RESULT p_extra stored events: total=21; at request ts: false; at result ts: false
+RESULT P_outsider ACS(outsider)=0; ledger end=35
+RESULT P_outsider transactions for outsider: 0
+RESULT P_outsider sees update 122027df4c37f0bbed26e3ca150bf2deaa308fb85fbbcb4688a96ea747c1700eefe0: false

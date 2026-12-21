@@ -1,0 +1,13 @@
+INFO psid=model::122099b471355af1fdf18f60ad05c7cea2a00cd7055ee6a442df5b6e73bd2acf298e::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO reconciliationInterval=5s
+INFO transfer update_id=1220e1e2b5a281471a399dfc239e4bc07cd4b8ec30e88f70cd2a531fa6dd86029ce4 request_ts=1797519321576236 result_ts=1797519322240275 verdict=Approve mediator_sigs=2
+RESULT before pruning: P_sally events stored at request ts=1, total stored=44
+RESULT before pruning: decryptable views at request ts=1
+INFO reconciliationInterval now=5s
+INFO safe pruning offset=Some(56) (transfer is at or before 56); sally ledger end=90
+RESULT find_safe_offset after waiting: Some(56) (need >= 56)
+RESULT pruned P_sally up to offset 56 (>= 56)
+RESULT after pruning attempt: P_sally events stored at request ts=0, total stored=34, oldest=Some(1797519325442478) (request ts=1797519321576236)
+RESULT after pruning: decrypt views at request ts FAILED: RuntimeException no event at 2026-12-17T14:55:21.576236Z on p_sally
+RESULT after pruning: Ledger API transactions from offset 0 FAILED: CommandFailure Command execution failed.
+RESULT after pruning: P_sally ACS holdings still: List(00e4440ae8dc..(owner=sally, amount=30))

@@ -1,0 +1,16 @@
+// T8: recvPacket vs timeoutPacket race on one receipt tracker, submitted from two different participants.
+for (seq <- 1 to 5) {
+  val tx = p_issuer.ledger_api.commands.submit(Seq(issuer), Seq(createCmd("ReceiptTracker",
+    "chain" -> vP(issuer), "receiverRelayer" -> vP(alice), "timeoutRelayer" -> vP(sally), "sequence" -> vI(seq))))
+  val tr = created(tx, "ReceiptTracker").head
+  waitSees(p_alice, alice, tr); waitSees(p_sally, sally, tr)
+  val offA = p_alice.ledger_api.state.end(); val offS = p_sally.ledger_api.state.end()
+  p_alice.ledger_api.commands.submit_async(Seq(alice), Seq(exCmd("ReceiptTracker", tr, "RecvPacket")), commandId = s"recv-$seq")
+  p_sally.ledger_api.commands.submit_async(Seq(sally), Seq(exCmd("ReceiptTracker", tr, "TimeoutPacket")), commandId = s"timeout-$seq")
+  val ca = completionsSince(p_alice, alice, 1, offA).head
+  val cs = completionsSince(p_sally, sally, 1, offS).head
+  emit("RESULT", s"seq $seq: " + statusLine(ca))
+  emit("RESULT", s"seq $seq: " + statusLine(cs))
+  emit("RESULT", s"seq $seq: committed=${Seq(ca, cs).count(_.status.exists(_.code == 0))} of 2")
+}
+emit("RESULT", s"PacketOutcomes at issuer: ${acs(p_issuer, issuer).filter(_.templateId.entityName == "PacketOutcome").map(c => s"${c.arguments("sequence")}:${c.arguments("outcome")}").sorted}")

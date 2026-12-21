@@ -1,0 +1,55 @@
+module Keys where
+
+import DA.ContractKeys (lookupNByKey)
+
+template Keyed
+  with
+    owner : Party
+    k : Text
+    tag : Text
+  where
+    signatory owner
+    key (owner, k) : (Party, Text)
+    maintainer key._1
+
+template KeyProbe
+  with
+    owner : Party
+  where
+    signatory owner
+    nonconsuming choice Look : ContractId KeyReport
+      with
+        k : Text
+      controller owner
+      do
+        l <- lookupByKey @Keyed (owner, k)
+        f <- fetchByKey @Keyed (owner, k)
+        n <- lookupNByKey @Keyed 10 (owner, k)
+        create KeyReport with owner; k; lookupResult = l; fetchedCid = fst f; fetchedTag = (snd f).tag; nByKey = map fst n; nTags = map ((.tag) . snd) n
+    nonconsuming choice LookOnly : ContractId KeyReportOpt
+      with
+        k : Text
+      controller owner
+      do
+        l <- lookupByKey @Keyed (owner, k)
+        create KeyReportOpt with owner; k; lookupResult = l
+
+template KeyReport
+  with
+    owner : Party
+    k : Text
+    lookupResult : Optional (ContractId Keyed)
+    fetchedCid : ContractId Keyed
+    fetchedTag : Text
+    nByKey : [ContractId Keyed]
+    nTags : [Text]
+  where
+    signatory owner
+
+template KeyReportOpt
+  with
+    owner : Party
+    k : Text
+    lookupResult : Optional (ContractId Keyed)
+  where
+    signatory owner

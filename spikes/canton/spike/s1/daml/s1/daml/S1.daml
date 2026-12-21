@@ -1,0 +1,242 @@
+module S1 where
+
+import DA.Action (void)
+import DA.Crypto.Text
+import DA.Text qualified as T
+import DA.List qualified as L
+
+zeros : Int -> Text
+zeros n = T.implode (L.replicate n "0")
+
+-- ------------------------------------------------------------------ IBC v2 hashing (ICS24Host.sol)
+data Payload = Payload with
+    sourcePort : Text
+    destPort : Text
+    version : Text
+    encoding : Text
+    valueHex : BytesHex
+  deriving (Eq, Show)
+
+hashPayload : Payload -> BytesHex
+hashPayload p = sha256 (sha256 (toHex p.sourcePort) <> sha256 (toHex p.destPort) <> sha256 (toHex p.version)
+                        <> sha256 (toHex p.encoding) <> sha256 p.valueHex)
+
+packetCommitment : Text -> Int -> [Payload] -> BytesHex
+packetCommitment destClient timeoutTs payloads =
+  sha256 ("02" <> sha256 (toHex destClient) <> sha256 (toHex timeoutTs) <> sha256 (mconcat (map hashPayload payloads)))
+
+packetCommitmentPath : Text -> Int -> BytesHex
+packetCommitmentPath clientId seq = toHex clientId <> "01" <> toHex seq
+
+-- ------------------------------------------------------------------ Solidity ABI (abi.encode of GMPPacketData)
+-- uint256 word for 0 <= n < 2^63
+word : Int -> BytesHex
+word n = zeros 48 <> toHex n
+
+padRight : BytesHex -> BytesHex
+padRight h = let r = T.length h % 64 in if r == 0 then h else h <> zeros (64 - r)
+
+encDyn : BytesHex -> BytesHex
+encDyn h = word (byteCount h) <> padRight h
+
+-- abi.encode(IICS27GMPMsgs.GMPPacketData{string sender; string receiver; bytes salt; bytes payload; string memo})
+abiEncodeGmp : Text -> Text -> BytesHex -> BytesHex -> Text -> BytesHex
+abiEncodeGmp sender receiver saltHex payloadHex memo =
+  let tails = map encDyn [toHex sender, toHex receiver, saltHex, payloadHex, toHex memo]
+      offsets = reverse (snd (foldl (\(o, acc) t -> (o + byteCount t, o :: acc)) (5 * 32, []) tails))
+  in word 32 <> mconcat (map word offsets) <> mconcat tails
+
+gmpPayload : BytesHex -> Payload
+gmpPayload abi = Payload with sourcePort = "gmpport"; destPort = "gmpport"; version = "ics27-2"
+                              encoding = "application/x-solidity-abi"; valueHex = abi
+
+-- calldata for IIFT.iftMint(address receiver, uint256 amount); evmAddress is 40 lowercase hex chars without 0x
+iftMintCall : Text -> Int -> BytesHex
+iftMintCall evmAddress amount =
+  T.take 8 (keccak256 (toHex "iftMint(address,uint256)")) <> zeros 24 <> evmAddress <> word amount
+
+-- ------------------------------------------------------------------ core
+template ClientState
+  with
+    core : Party
+    clientId : Text              -- Canton's own client id (packet.sourceClient)
+    counterpartyClientId : Text  -- Besu's client id for Canton (packet.destClient)
+    nextSeq : Int
+    relayer : Party
+    apps : [Party]
+    observers : [Party]
+  where
+    signatory core
+    observer observers
+
+    -- status quo (approaches A, B, C): commitment signed by core and the sending app; value = hash of the packet
+    choice SendPacket : ContractId Commitment
+      with
+        app : Party
+        timeoutTs : Int
+        payloads : [Payload]
+      controller app
+      do
+        assertMsg "app not registered" (app `elem` apps)
+        void $ create this with nextSeq = nextSeq + 1
+        create Commitment with
+          core; sender = app; relayer
+          path = packetCommitmentPath clientId nextSeq
+          value = packetCommitment counterpartyClientId timeoutTs payloads
+
+    -- approach D: the GMP packet fields live in the contract and the template's ensure ties them to the signatory
+    choice SendGmpBound : ContractId BoundCommitment
+      with
+        app : Party
+        timeoutTs : Int
+        gmpReceiver : Text
+        gmpSaltHex : BytesHex
+        gmpPayloadHex : BytesHex
+        gmpMemo : Text
+      controller app
+      do
+        assertMsg "app not registered" (app `elem` apps)
+        void $ create this with nextSeq = nextSeq + 1
+        let abi = abiEncodeGmp (partyToText app) gmpReceiver gmpSaltHex gmpPayloadHex gmpMemo
+        create BoundCommitment with
+          core; sender = app; relayer
+          path = packetCommitmentPath clientId nextSeq
+          value = packetCommitment counterpartyClientId timeoutTs [gmpPayload abi]
+          destClient = counterpartyClientId; timeoutTs; gmpReceiver; gmpSaltHex; gmpPayloadHex; gmpMemo
+
+template Commitment
+  with
+    core : Party
+    sender : Party
+    relayer : Party
+    path : BytesHex
+    value : BytesHex
+  where
+    signatory core, sender
+    observer relayer
+
+template BoundCommitment
+  with
+    core : Party
+    sender : Party
+    relayer : Party
+    path : BytesHex
+    value : BytesHex
+    destClient : Text
+    timeoutTs : Int
+    gmpReceiver : Text
+    gmpSaltHex : BytesHex
+    gmpPayloadHex : BytesHex
+    gmpMemo : Text
+  where
+    signatory core, sender
+    observer relayer
+    -- the GMP sender inside the committed packet is the co-signing party, whatever choice or command created it
+    ensure value == packetCommitment destClient timeoutTs
+                      [gmpPayload (abiEncodeGmp (partyToText sender) gmpReceiver gmpSaltHex gmpPayloadHex gmpMemo)]
+
+-- ------------------------------------------------------------------ an honest app (Canton side of the IFT bridge)
+template IftApp
+  with
+    app : Party
+    iftTokenOnBesu : Text   -- GMP receiver: the IFT token contract on Besu ("0x...")
+  where
+    signatory app
+
+    nonconsuming choice SendTransfer : ContractId Commitment
+      with
+        clientState : ContractId ClientState
+        evmRecipient : Text   -- 40 hex chars
+        amount : Int
+        timeoutTs : Int
+      controller app
+      do
+        let abi = abiEncodeGmp (partyToText app) iftTokenOnBesu "" (iftMintCall evmRecipient amount) ""
+        exercise clientState SendPacket with app; timeoutTs; payloads = [gmpPayload abi]
+
+    nonconsuming choice SendTransferBound : ContractId BoundCommitment
+      with
+        clientState : ContractId ClientState
+        evmRecipient : Text
+        amount : Int
+        timeoutTs : Int
+      controller app
+      do
+        exercise clientState SendGmpBound with
+          app; timeoutTs; gmpReceiver = iftTokenOnBesu; gmpSaltHex = ""; gmpPayloadHex = iftMintCall evmRecipient amount; gmpMemo = ""
+
+-- ------------------------------------------------------------------ collusion: core proposes, app X co-signs
+-- core computes a packet whose GMP sender is any string it likes (e.g. the honest app's party id)
+template Forger
+  with
+    core : Party
+  where
+    signatory core
+
+    nonconsuming choice ProposeForgery : ContractId ForgeProposal
+      with
+        x : Party
+        relayer : Party
+        clientId : Text
+        seq : Int
+        destClient : Text
+        timeoutTs : Int
+        claimedSender : Text
+        gmpReceiver : Text
+        gmpPayloadHex : BytesHex
+      controller core
+      do
+        let abi = abiEncodeGmp claimedSender gmpReceiver "" gmpPayloadHex ""
+        create ForgeProposal with
+          core; x; relayer
+          path = packetCommitmentPath clientId seq
+          value = packetCommitment destClient timeoutTs [gmpPayload abi]
+
+    -- approach D: the same forgery as a BoundCommitment (sender = x, but the value names claimedSender)
+    nonconsuming choice ProposeBoundForgery : ContractId ForgeBoundProposal
+      with
+        x : Party
+        relayer : Party
+        clientId : Text
+        seq : Int
+        destClient : Text
+        timeoutTs : Int
+        claimedSender : Text
+        gmpReceiver : Text
+        gmpPayloadHex : BytesHex
+      controller core
+      do
+        let abi = abiEncodeGmp claimedSender gmpReceiver "" gmpPayloadHex ""
+        create ForgeBoundProposal with
+          core; x
+          bound = BoundCommitment with
+            core; sender = x; relayer
+            path = packetCommitmentPath clientId seq
+            value = packetCommitment destClient timeoutTs [gmpPayload abi]
+            destClient; timeoutTs; gmpReceiver; gmpSaltHex = ""; gmpPayloadHex; gmpMemo = ""
+
+template ForgeProposal
+  with
+    core : Party
+    x : Party
+    relayer : Party
+    path : BytesHex
+    value : BytesHex
+  where
+    signatory core
+    observer x
+    choice CoSign : ContractId Commitment
+      controller x
+      do create Commitment with core; sender = x; relayer; path; value
+
+template ForgeBoundProposal
+  with
+    core : Party
+    x : Party
+    bound : BoundCommitment
+  where
+    signatory core
+    observer x
+    choice CoSignBound : ContractId BoundCommitment
+      controller x
+      do create bound

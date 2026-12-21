@@ -1,0 +1,18 @@
+[profile.default]
+src = "src"
+test = "test"
+libs = ["lib"]
+evm_version = "cancun"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+# ibc/ = the ibc-solidity contracts of this repository (spike ran against commit 4aef90e2); OpenZeppelin from ../deps (npm install)
+remappings = [
+  "forge-std/=lib/forge-std/src/",
+  "@openzeppelin-contracts/=../deps/node_modules/@openzeppelin/contracts/",
+  "@openzeppelin-upgradeable/=../deps/node_modules/@openzeppelin/contracts-upgradeable/",
+  "@openzeppelin/contracts/=../deps/node_modules/@openzeppelin/contracts/",
+  "ibc/=../../../../../ibc-solidity/contracts/",
+]
+allow_paths = ["../../../../../ibc-solidity", "../deps"]
+fs_permissions = [{ access = "read", path = "./test" }]

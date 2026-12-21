@@ -1,0 +1,7 @@
+sdk-version: 3.7.7
+name: ibc-model
+version: 0.0.1
+source: daml
+dependencies:
+  - daml-prim
+  - daml-stdlib

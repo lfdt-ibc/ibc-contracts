@@ -1,0 +1,12 @@
+INFO psid=model::122090b891c3cd80685d1348aba1ad5e09bb7a0f5ab57844b1330bf4fc8a1a0da3a1::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT PartyToParticipant now: PartyToParticipant(partyId = consortium::1220beed0eaf..., threshold = 2, participants = Map(PAR::p_issuer::1220beed0eaf... -> Submission, PAR::p_extra::12206d16e804... -> Confirmation))
+RESULT consortium submits directly with threshold 2 FAILED: CommandFailure Command execution failed.
+RESULT both hosts online: alice's RecvPacket committed 12208abdb96e1d220c9dd391ff08e9f08b15b2276b2739c6d8604a3e80a9797863d4
+RESULT p_issuer decrypted view ViewPosition(""): informees = Set(alice::1220e3876d99..., consortium::1220beed0eaf..., p_alice::1220e3876d99..., sally::12202116f0a9...), quorums = Seq(
+RESULT p_extra decrypted view ViewPosition(""): informees = Set(alice::1220e3876d99..., consortium::1220beed0eaf..., p_alice::1220e3876d99..., sally::12202116f0a9...), quorums = Seq(
+RESULT p_alice decrypted view ViewPosition(""): informees = Set(alice::1220e3876d99..., consortium::1220beed0eaf..., p_alice::1220e3876d99..., sally::12202116f0a9...), quorums = Seq(
+INFO p_extra stopped
+RESULT alice RecvPacket on consortium tracker with p_extra offline FAILED: CommandFailure Command execution failed.
+RESULT submit returned after 31s
+RESULT completion commandId=45d63f82-fc29-453d-a756-0dcfc2d0692a code=10 msg=MEDIATOR_SAYS_TX_TIMED_OUT(2,0): Rejected transaction as the mediator did not receive sufficient confirmations within the expected timeframe.
+RESULT trackers still active at alice: List(2)

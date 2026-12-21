@@ -1,0 +1,11 @@
+INFO psid=model::122054920be241e5bbc469c822a52f77f8ac88034751385f3e3c55b7e939e51cb12a::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO transfer update_id=122085cb7044792e5b8f4918159348f8f0499c40a32193c735f4b8631ef3abd64972 request_ts=1797515423986248 result_ts=1797515424584386 verdict=Approve mediator_sigs=2
+RESULT P_sally ACS (party sally): Preapproval 00f259e7a8ad.. Map(issuer -> issuer, receiver -> sally, senders -> List(Vector(Value(Party(alice); Holding 00a6af9098b0.. Map(issuer -> issuer, owner -> sally, amount -> 30)
+RESULT P_alice ACS (party alice): Preapproval 00f259e7a8ad.. Map(issuer -> issuer, receiver -> sally, senders -> List(Vector(Value(Party(alice); Holding 004508ba0438.. Map(issuer -> issuer, owner -> alice, amount -> 70)
+RESULT P_sally Ledger API (ACS delta): created Holding 00a6af9098b0.. signatories=Vector(issuer, sally) args=issuer=issuer,owner=sally,amount=30
+RESULT P_sally Ledger API (ledger effects): exercised Receive on Preapproval 00f259e7a8ad.. consuming=false actors=Vector(alice) | created Holding 00a6af9098b0.. signatories=Vector(issuer, sally) args=issuer=issuer,owner=sally,amount=30
+RESULT p_alice stored request event envelopes: RootHashMessage->{MediatorGroupRecipient(group =,MemberRecipient(PAR::p_alice::}; EncryptedViewMessage->{MemberRecipient(PAR::p_alice::,MemberRecipient(PAR::p_issuer:}; EncryptedViewMessage->{MemberRecipient(PAR::p_alice::,MemberRecipient(PAR::p_issuer:,MemberRecipient(PAR::p_sally::}
+RESULT p_alice decrypted view message 0 tree 0: viewPosition=ViewPosition("") rootHash==updateId: true
+RESULT p_alice decrypted view message 1 tree 0: viewPosition=ViewPosition("", "") rootHash==updateId: true
+RESULT p_sally stored request event envelopes: RootHashMessage->{MediatorGroupRecipient(group =,MemberRecipient(PAR::p_sally::}; EncryptedViewMessage->{MemberRecipient(PAR::p_alice::,MemberRecipient(PAR::p_issuer:,MemberRecipient(PAR::p_sally::}
+RESULT p_sally decrypted view message 0 tree 0: viewPosition=ViewPosition("", "") rootHash==updateId: true

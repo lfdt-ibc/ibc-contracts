@@ -1,0 +1,89 @@
+// S1 scenario: honest IFT sends + core/X collusion forgeries; route-A extraction on the relayer's participant.
+import com.digitalasset.canton.topology.store.TimeQuery
+val iftTokenOnBesu = sys.env("IFT_ADDRESS").toLowerCase          // GMP receiver (IFT token on Besu)
+val honestRecipient = "0000000000000000000000000000000000000a11ce".takeRight(40)
+val attacker = "00000000000000000000000000000000000bad00".takeRight(40)
+val timeoutTs = 1797700000L
+
+def cs(clientId: String, counterparty: String, apps: Seq[PartyId]) = created(p_core.ledger_api.commands.submit(Seq(core), Seq(createCmd("ClientState",
+  "core" -> vP(core), "clientId" -> vT(clientId), "counterpartyClientId" -> vT(counterparty), "nextSeq" -> vI(1),
+  "relayer" -> vP(relayer), "apps" -> vL(apps.map(vP): _*), "observers" -> vL(apps.map(vP): _*)))), "ClientState").head
+cs("canton-0", "client-0", Seq(ift, x))   // shared client (B, C, D; ift's client under A)
+cs("canton-1", "client-1", Seq(x))        // X's own client (A only)
+def appOf(p: LocalParticipantReference, a: PartyId) = created(p.ledger_api.commands.submit(Seq(a), Seq(createCmd("IftApp", "app" -> vP(a), "iftTokenOnBesu" -> vT(iftTokenOnBesu)))), "IftApp").head
+val iftApp = appOf(p_ift, ift)
+val xApp = appOf(p_x, x)
+val forger = created(p_core.ledger_api.commands.submit(Seq(core), Seq(createCmd("Forger", "core" -> vP(core)))), "Forger").head
+def currentCs(p: LocalParticipantReference, party: PartyId, clientId: String) = {
+  utils.retry_until_true(acs(p, party).exists(c => c.templateId.entityName == "ClientState" && c.arguments("clientId").toString == clientId))
+  acs(p, party).filter(c => c.templateId.entityName == "ClientState" && c.arguments("clientId").toString == clientId).head.contractId
+}
+
+var known = Set.empty[String]
+def newRelayerContract(entity: String): (String, Map[String, Any]) = {
+  var found: Option[(String, Map[String, Any])] = None
+  utils.retry_until_true {
+    found = acs(p_relayer, relayer).filter(_.templateId.entityName == entity).find(c => !known.contains(c.contractId)).map(c => (c.contractId, c.arguments))
+    found.nonEmpty
+  }
+  known += found.get._1
+  found.get
+}
+
+def extract(name: String, updateId: String, cid: String, entity: String, packet: Map[String, String]): Unit = {
+  val dir = outDir.resolve(name); Files.createDirectories(dir)
+  utils.retry_until_true(findResult(p_relayer, updateId).nonEmpty)
+  val (d, spm, crm) = findResult(p_relayer, updateId).head
+  Files.write(dir.resolve("result_sequenced_event.bin"), delivers(p_relayer).find(_._2.timestamp == d.timestamp).get._1.toByteString.toByteArray)
+  val reqTs = crm.requestId.unwrap
+  decryptViewsAt(p_relayer, reqTs).foreach { case (i, r) => r.foreach(_.zipWithIndex.foreach { case (t, j) =>
+    Files.write(dir.resolve(s"light_view_tree_${i}_${j}.bin"), t.toByteString.toByteArray) }) }
+  val meta = Map("update_id" -> updateId, "contract_id" -> cid, "entity" -> entity, "package_id" -> pkgId,
+    "core" -> core.toProtoPrimitive, "ift" -> ift.toProtoPrimitive, "x" -> x.toProtoPrimitive, "timeout_ts" -> timeoutTs.toString) ++ packet
+  Files.write(dir.resolve("meta.tsv"), meta.map { case (k, v) => s"$k\t$v" }.mkString("\n").getBytes("UTF-8"))
+  emit("RESULT", s"$name: $entity committed update_id=${updateId.take(20)}.. verdict=${crm.verdict}")
+}
+def packet(sourceClient: String, seq: Long, destClient: String, sender: PartyId, recipient: String, amount: Long) =
+  Map("source_client" -> sourceClient, "seq" -> seq.toString, "dest_client" -> destClient, "gmp_sender" -> sender.toProtoPrimitive,
+      "gmp_receiver" -> iftTokenOnBesu, "evm_recipient" -> recipient, "amount" -> amount.toString)
+
+// ---- honest sends
+def honestSend(name: String, p: LocalParticipantReference, a: PartyId, app: String, choice: String, entity: String, seq: Long, recipient: String): Unit = {
+  val tx = p.ledger_api.commands.submit(Seq(a), Seq(exCmd("IftApp", app, choice, "clientState" -> vC(currentCs(p, a, "canton-0")),
+    "evmRecipient" -> vT(recipient), "amount" -> vI(1000), "timeoutTs" -> vI(timeoutTs))))
+  val (cid, _) = newRelayerContract(entity)
+  extract(name, tx.updateId, cid, entity, packet("canton-0", seq, "client-0", a, recipient, 1000))
+}
+honestSend("honest", p_ift, ift, iftApp, "SendTransfer", "Commitment", 1, honestRecipient)
+honestSend("honest_bound", p_ift, ift, iftApp, "SendTransferBound", "BoundCommitment", 2, honestRecipient)
+honestSend("bound_x_self", p_x, x, xApp, "SendTransferBound", "BoundCommitment", 3, attacker)   // D: what X CAN do
+
+// ---- forgeries: core proposes a packet claiming GMP sender = ift, X co-signs
+def forge(name: String, clientId: String, destClient: String): Unit = {
+  val prop = created(p_core.ledger_api.commands.submit(Seq(core), Seq(exCmd("Forger", forger, "ProposeForgery",
+    "x" -> vP(x), "relayer" -> vP(relayer), "clientId" -> vT(clientId), "seq" -> vI(100), "destClient" -> vT(destClient),
+    "timeoutTs" -> vI(timeoutTs), "claimedSender" -> vT(ift.toProtoPrimitive), "gmpReceiver" -> vT(iftTokenOnBesu),
+    "gmpPayloadHex" -> vT(sys.env("FORGED_MINT_CALL"))))), "ForgeProposal").head
+  waitSees(p_x, x, prop)
+  val tx = p_x.ledger_api.commands.submit(Seq(x), Seq(exCmd("ForgeProposal", prop, "CoSign")))
+  val (cid, _) = newRelayerContract("Commitment")
+  extract(name, tx.updateId, cid, "Commitment", packet(clientId, 100, destClient, ift, attacker, 1000000))
+}
+forge("forgery_c0", "canton-0", "client-0")   // through the shared client (A: ift's client)
+forge("forgery_c1", "canton-1", "client-1")   // through X's own client (A)
+
+// ---- approach D forgery: BoundCommitment with sender = x but a value naming ift
+val bprop = created(p_core.ledger_api.commands.submit(Seq(core), Seq(exCmd("Forger", forger, "ProposeBoundForgery",
+  "x" -> vP(x), "relayer" -> vP(relayer), "clientId" -> vT("canton-0"), "seq" -> vI(101), "destClient" -> vT("client-0"),
+  "timeoutTs" -> vI(timeoutTs), "claimedSender" -> vT(ift.toProtoPrimitive), "gmpReceiver" -> vT(iftTokenOnBesu),
+  "gmpPayloadHex" -> vT(sys.env("FORGED_MINT_CALL"))))), "ForgeBoundProposal").head
+waitSees(p_x, x, bprop)
+tryRun("D forgery: X co-signs a BoundCommitment whose payload names ift") {
+  p_x.ledger_api.commands.submit(Seq(x), Seq(exCmd("ForgeBoundProposal", bprop, "CoSignBound")))
+  emit("RESULT", "D forgery COMMITTED (unexpected)")
+}
+
+val topoTxs = p_relayer.topology.transactions.list(store = psid.logical, timeQuery = TimeQuery.Range(None, None)).result
+Files.createDirectories(outDir.resolve("topology"))
+topoTxs.zipWithIndex.foreach { case (stx, i) => Files.write(outDir.resolve(f"topology/${i}%03d_${stx.transaction.mapping.code.code}.bin"), stx.transaction.toByteString.toByteArray) }
+emit("RESULT", s"exported ${topoTxs.size} topology transactions")

@@ -1,0 +1,2 @@
+Files.copy(Paths.get("/tmp/t11_inputs.tsv"), outDir.resolve("t11_inputs.tsv"))
+Files.copy(Paths.get("/tmp/t11_inputs.json"), outDir.resolve("t11_inputs.json"))

@@ -1,0 +1,9 @@
+INFO psid=model::1220f5b7f317b42a529c4fd5368b0306064f0545dab75156e95c8a9f25c315ed57b6::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT LF 2.1 on participant: commitment=691ce235a590c7ad9eb9fb2e3a32ac74f0f4d62d2e9ec3342689904b9bd3f33f (== python: true)
+RESULT LF 2.1: toHex(timeout)=000000006b253300 (== uint64 BE: true); sha256(raw bytes)==python: true
+RESULT LF 2.1: keccak256=9d728d5c272789fb6cfe786f1bfaa55b9a30a4778625e8d962e223be93756dfc (== cast keccak: true)
+RESULT LF 2.1: secp256k1(good sig)=true secp256k1(bad sig)=false secp256k1WithEcdsaOnly(good)=false
+RESULT LF 2.3 on participant: commitment=691ce235a590c7ad9eb9fb2e3a32ac74f0f4d62d2e9ec3342689904b9bd3f33f (== python: true)
+RESULT LF 2.3: toHex(timeout)=000000006b253300 (== uint64 BE: true); sha256(raw bytes)==python: true
+RESULT LF 2.3: keccak256=9d728d5c272789fb6cfe786f1bfaa55b9a30a4778625e8d962e223be93756dfc (== cast keccak: true)
+RESULT LF 2.3: secp256k1(good sig)=true secp256k1(bad sig)=false secp256k1WithEcdsaOnly(good)=false

@@ -1,0 +1,141 @@
+module Ibc where
+
+import DA.Action (void, when)
+import DA.Crypto.Text
+
+-- ------------------------------------------------------------------ IBC v2 hashing (ICS24Host.sol)
+data Payload = Payload with
+    sourcePort : Text
+    destPort : Text
+    version : Text
+    encoding : Text
+    valueHex : BytesHex
+  deriving (Eq, Show)
+
+hashPayload : Payload -> BytesHex
+hashPayload p = sha256 (sha256 (toHex p.sourcePort) <> sha256 (toHex p.destPort) <> sha256 (toHex p.version)
+                        <> sha256 (toHex p.encoding) <> sha256 p.valueHex)
+
+-- sha256(0x02 || sha256(destClient) || sha256(be64 timeout) || sha256(concat hashPayload))
+packetCommitment : Text -> Int -> [Payload] -> BytesHex
+packetCommitment destClient timeoutTs payloads =
+  sha256 ("02" <> sha256 (toHex destClient) <> sha256 (toHex timeoutTs) <> sha256 (mconcat (map hashPayload payloads)))
+
+-- ICS24 packet commitment path: clientId || 0x01 || be64(seq)
+packetCommitmentPath : Text -> Int -> BytesHex
+packetCommitmentPath clientId seq = toHex clientId <> "01" <> toHex seq
+
+-- ------------------------------------------------------------------ core (shared IBC core party)
+-- Per-client state; consumed and recreated by every send (sequence counter).
+-- observers: apps and their users need to see it to submit (production would use explicit disclosure).
+template ClientState
+  with
+    core : Party
+    clientId : Text
+    counterpartyClientId : Text
+    nextSeq : Int
+    relayer : Party
+    apps : [Party]
+    observers : [Party]
+  where
+    signatory core
+    observer observers
+
+    choice SendPacket : ContractId Commitment
+      with
+        app : Party
+        timeoutTs : Int
+        payloads : [Payload]
+      controller app
+      do
+        assertMsg "app not registered" (app `elem` apps)
+        void $ create this with nextSeq = nextSeq + 1
+        create Commitment with
+          core
+          sender = app
+          relayer
+          path = packetCommitmentPath clientId nextSeq
+          value = packetCommitment counterpartyClientId timeoutTs payloads
+
+-- The proven object: signed by core AND the sending app.
+template Commitment
+  with
+    core : Party
+    sender : Party
+    relayer : Party
+    path : BytesHex
+    value : BytesHex
+  where
+    signatory core, sender
+    observer relayer
+
+-- Forgery helper: same fields, core-only signatory, different template.
+template FakeCommitment
+  with
+    core : Party
+    sender : Party
+    relayer : Party
+    path : BytesHex
+    value : BytesHex
+  where
+    signatory core
+    observer relayer
+
+-- ------------------------------------------------------------------ IFT app (party ift = token issuer)
+template IftApp
+  with
+    ift : Party
+    users : [Party]
+  where
+    signatory ift
+    observer users
+
+    nonconsuming choice SendTransfer : ContractId Commitment
+      with
+        sender : Party
+        amount : Int
+        receiver : Text
+        clientState : ContractId ClientState
+        timeoutTs : Int
+      controller sender
+      do
+        let json = "{\"denom\":\"ift\",\"amount\":\"" <> show amount <> "\",\"sender\":\"" <> partyToText sender
+                   <> "\",\"receiver\":\"" <> receiver <> "\"}"
+            payload = Payload with sourcePort = "transfer"; destPort = "transfer"; version = "ics20-1"
+                                   encoding = "application/json"; valueHex = toHex json
+        exercise clientState SendPacket with app = ift; timeoutTs; payloads = [payload]
+
+template Holding
+  with
+    ift : Party
+    owner : Party
+    amount : Int
+  where
+    signatory ift, owner
+    ensure amount > 0
+
+    -- burn qty (change back to owner if qty < amount) and send it over IBC, in one transaction
+    choice Send : ContractId Commitment
+      with
+        app : ContractId IftApp
+        clientState : ContractId ClientState
+        qty : Int
+        receiver : Text
+        timeoutTs : Int
+      controller owner
+      do
+        assertMsg "qty must be in (0, amount]" (qty > 0 && qty <= amount)
+        when (qty < amount) $ void $ create this with amount = amount - qty
+        exercise app SendTransfer with sender = owner; amount = qty; receiver; clientState; timeoutTs
+
+template HoldingOffer
+  with
+    ift : Party
+    owner : Party
+    amount : Int
+  where
+    signatory ift
+    observer owner
+    choice Accept : ContractId Holding
+      controller owner
+      do create Holding with ift; owner; amount

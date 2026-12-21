@@ -1,0 +1,53 @@
+== out/t02/p_sally_view_0_0.bin
+GenTransactionTree
+  SubmitterMetadata: BLINDED 1220bd93939fdcd30fcd..
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData: BLINDED 12209a713e0c61008ccd..
+    ViewParticipantData: BLINDED 12208a5dde3f726063f2..
+    TransactionView
+      ViewCommonData (v30): informees=['alice', 'issuer', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1), (2, 1)], 'threshold': 2}]
+      ViewParticipantData (v32): core_inputs=1 created=['Holding'] (1778 B)
+SUMMARY unblinded=['CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=['SubmitterMetadata', 'ViewCommonData', 'ViewParticipantData']
+== out/t02/p_alice_view_0_0.bin
+GenTransactionTree
+  SubmitterMetadata (v32) (303 B)
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData (v30): informees=['alice', 'issuer', 'p_alice'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(0, 1), (1, 1)], 'threshold': 2}]
+    ViewParticipantData (v32): core_inputs=1 created=['Holding'] (1613 B)
+    MerkleSeqElement: BLINDED 1220955f20618dbbb091..
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=['MerkleSeqElement']
+== out/t02/p_alice_view_1_0.bin
+GenTransactionTree
+  SubmitterMetadata: BLINDED 1220bd93939fdcd30fcd..
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData: BLINDED 12209a713e0c61008ccd..
+    ViewParticipantData: BLINDED 12208a5dde3f726063f2..
+    TransactionView
+      ViewCommonData (v30): informees=['alice', 'issuer', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1), (2, 1)], 'threshold': 2}]
+      ViewParticipantData (v32): core_inputs=1 created=['Holding'] (1778 B)
+SUMMARY unblinded=['CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=['SubmitterMetadata', 'ViewCommonData', 'ViewParticipantData']
+== p_alice raw request event
+SequencedEvent ts=1797515423986248
+  envelopes: 3
+  [0] RootHashMessage
+      root_hash=122085cb7044792e5b8f4918159348f8f0499c40a32193c735f4b8631ef3abd64972
+  [1] EncryptedMultipleViewsMessage
+      view hashes=['1220ae641c6c403e'] encrypted for keys=['1220151cc1e2994d', '12203e9258a76c6e'] ciphertext=1418 B
+  [2] EncryptedMultipleViewsMessage
+      view hashes=['122069f313e0559c'] encrypted for keys=['1220151cc1e2994d', '12203e9258a76c6e', '12205575ed504418'] ciphertext=1321 B
+SUMMARY unblinded=[] blinded=[]
+== p_sally raw request event
+SequencedEvent ts=1797515423986248
+  envelopes: 2
+  [0] RootHashMessage
+      root_hash=122085cb7044792e5b8f4918159348f8f0499c40a32193c735f4b8631ef3abd64972
+  [1] EncryptedMultipleViewsMessage
+      view hashes=['122069f313e0559c'] encrypted for keys=['1220151cc1e2994d', '12203e9258a76c6e', '12205575ed504418'] ciphertext=1321 B
+SUMMARY unblinded=[] blinded=[]
+exit=0

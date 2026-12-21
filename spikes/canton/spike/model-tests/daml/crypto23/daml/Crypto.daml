@@ -1,0 +1,61 @@
+module Crypto where
+
+import DA.Crypto.Text
+
+data Payload = Payload with
+    sourcePort : Text
+    destPort : Text
+    version : Text
+    encoding : Text
+    valueHex : BytesHex
+  deriving (Eq, Show)
+
+-- ICS24Host.hashPayload: sha256(sha256(sourcePort) || sha256(destPort) || sha256(version) || sha256(encoding) || sha256(value))
+hashPayload : Payload -> BytesHex
+hashPayload p = sha256 (sha256 (toHex p.sourcePort) <> sha256 (toHex p.destPort) <> sha256 (toHex p.version)
+                        <> sha256 (toHex p.encoding) <> sha256 p.valueHex)
+
+-- ICS24Host.packetCommitmentBytes32: sha256(0x02 || sha256(destClient) || sha256(uint64 BE timeout) || sha256(concat payload hashes))
+packetCommitment : Text -> Int -> [Payload] -> BytesHex
+packetCommitment destClient timeoutTs payloads =
+  sha256 ("02" <> sha256 (toHex destClient) <> sha256 (toHex timeoutTs) <> sha256 (mconcat (map hashPayload payloads)))
+
+template CryptoProbe
+  with
+    owner : Party
+  where
+    signatory owner
+    nonconsuming choice Run : ContractId CryptoReport
+      with
+        destClient : Text
+        timeoutTs : Int
+        payloads : [Payload]
+        keccakInput : BytesHex
+        sigDer : SignatureHex
+        msgHex : BytesHex
+        pkDer : PublicKeyHex
+        badSigDer : SignatureHex
+      controller owner
+      do
+        create CryptoReport with
+          owner
+          commitment = packetCommitment destClient timeoutTs payloads
+          timeoutHex = toHex timeoutTs
+          keccak = keccak256 keccakInput
+          sha256OfRaw = sha256 keccakInput
+          secpGood = secp256k1 sigDer msgHex pkDer
+          secpBad = secp256k1 badSigDer msgHex pkDer
+          secpEcdsaOnlyGood = secp256k1WithEcdsaOnly sigDer msgHex pkDer
+
+template CryptoReport
+  with
+    owner : Party
+    commitment : BytesHex
+    timeoutHex : BytesHex
+    keccak : BytesHex
+    sha256OfRaw : BytesHex
+    secpGood : Bool
+    secpBad : Bool
+    secpEcdsaOnlyGood : Bool
+  where
+    signatory owner

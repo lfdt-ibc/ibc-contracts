@@ -1,0 +1,19 @@
+// T11: Daml crypto builtins on the participant, LF 2.1 and LF 2.3 builds of the same module.
+val inp: Map[String, String] = scala.io.Source.fromFile(outDir.resolve("t11_inputs.tsv").toFile).getLines().map(_.split("\t", 2)).map(a => a(0) -> a(1)).toMap
+def payloadV(i: Int) = Value(Value.Sum.Record(rec(Seq("sourcePort", "destPort", "version", "encoding", "valueHex").map(k => k -> vT(inp(s"payload$i.$k"))))))
+for ((lf, envName) <- Seq("2.1" -> "CRYPTO21_DAR", "2.3" -> "CRYPTO23_DAR")) {
+  tryRun(s"LF $lf crypto package") {
+    val pk = p_alice.dars.upload(sys.env(envName))
+    def cid(e: String) = Identifier(pk, "Crypto", e)
+    val probe = p_alice.ledger_api.commands.submit(Seq(alice), Seq(createCmdT(cid("CryptoProbe"), "owner" -> vP(alice)))).events.flatMap(_.event.created).head.contractId
+    val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmdT(cid("CryptoProbe"), probe, "Run",
+      "destClient" -> vT(inp("destClient")), "timeoutTs" -> vI(inp("timeoutTs").toLong), "payloads" -> vL(payloadV(0), payloadV(1)),
+      "keccakInput" -> vT(inp("keccakInput")), "sigDer" -> vT(inp("sigDer")), "msgHex" -> vT(inp("msgHex")),
+      "pkDer" -> vT(inp("pkDer")), "badSigDer" -> vT(inp("badSigDer")))))
+    val f = tx.events.flatMap(_.event.created).head.createArguments.get.fields.map(x => x.label -> x.value.get.sum.value.toString).toMap
+    emit("RESULT", s"LF $lf on participant: commitment=${f("commitment")} (== python: ${f("commitment") == inp("expectedCommitment")})")
+    emit("RESULT", s"LF $lf: toHex(timeout)=${f("timeoutHex")} (== uint64 BE: ${f("timeoutHex") == inp("expectedTimeoutHex")}); sha256(raw bytes)==python: ${f("sha256OfRaw") == inp("expectedSha256OfRaw")}")
+    emit("RESULT", s"LF $lf: keccak256=${f("keccak")} (== cast keccak: ${f("keccak") == inp("expectedKeccak")})")
+    emit("RESULT", s"LF $lf: secp256k1(good sig)=${f("secpGood")} secp256k1(bad sig)=${f("secpBad")} secp256k1WithEcdsaOnly(good)=${f("secpEcdsaOnlyGood")}")
+  }
+}

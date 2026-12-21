@@ -1,0 +1,5 @@
+INFO psid=model::1220e525d85ef38eeaccf9a802f5d2b4731b3269fdfd558e9112002290878ebbe036::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT dynamic params: ledgerTimeRecordTimeTolerance=1m preparationTimeRecordTimeTolerance=24h mediatorDeduplicationTimeout=48h confirmationResponseTimeout=30s
+RESULT no skew: committed; ledger_time - record_time = -543 ms; record_time - submit wallclock = 630 ms; wall time to commit = 2051 ms
+RESULT min ledger time = now + 30s: committed; ledger_time - record_time = 43 ms; record_time - submit wallclock = 29957 ms; wall time to commit = 30880 ms
+RESULT min ledger time = now + 90s: committed; ledger_time - record_time = -297 ms; record_time - submit wallclock = 90297 ms; wall time to commit = 91171 ms

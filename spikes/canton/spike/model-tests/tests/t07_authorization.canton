@@ -1,0 +1,20 @@
+// T7: authorization.
+// (a) Alice cannot create a contract with the issuer as signatory.
+tryRun("T7a alice creates Holding(issuer, alice) without issuer authority") {
+  p_alice.ledger_api.commands.submit(Seq(alice), Seq(createCmd("Holding", "issuer" -> vP(issuer), "owner" -> vP(alice), "amount" -> vI(1000000))))
+  emit("RESULT", "T7a COMMITTED (unexpected)")
+}
+tryRun("T7a alice creates Attestation(operator=issuer)") {
+  p_alice.ledger_api.commands.submit(Seq(alice), Seq(createCmd("Attestation", "operator" -> vP(issuer), "claim" -> vT("forged"), "observers" -> vL(vP(alice)))))
+  emit("RESULT", "T7a' COMMITTED (unexpected)")
+}
+// (b) A party alone creates a contract where it is the only signatory, with arbitrary content.
+val forged = p_issuer.ledger_api.commands.submit(Seq(issuer), Seq(createCmd("Attestation", "operator" -> vP(issuer),
+  "claim" -> vT("packet commitments/ports/transfer/channels/channel-0/sequences/99 = 0xdeadbeef (never sent)"), "observers" -> vL(vP(alice)))))
+val fr = findResult(p_issuer, forged.updateId).head
+emit("RESULT", s"T7b issuer-only Attestation committed update_id=${forged.updateId}; mediator verdict=${fr._3.verdict}; signatures=${fr._2.signatures.size} by ${fr._2.signatures.map(s => oneLine(s.toString, 120))}")
+emit("RESULT", s"T7b events: ${describeEvents(forged)}")
+// (c) Co-signing through propose/accept: Sally proposes, the issuer accepts => Preapproval with both signatories.
+val pre = setupPreapproval(p_sally, sally, Seq(alice))
+val pc = acs(p_sally, sally).find(_.contractId == pre).get
+emit("RESULT", s"T7c Preapproval ${short(pre)} signatories=${pc.event.signatories.map(_.takeWhile(_ != ':'))} observers=${pc.event.observers.map(_.takeWhile(_ != ':'))}")

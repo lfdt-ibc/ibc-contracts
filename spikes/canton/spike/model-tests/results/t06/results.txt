@@ -1,0 +1,12 @@
+INFO psid=model::1220f111acd48c89d45c30e3ef17a411d70423593878af8557767fdd49afd974418d::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT round 1 concurrent completion commandId=ds1-A code=0 msg=
+RESULT round 1 concurrent completion commandId=ds1-B code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,6e9e4e4d): Rejected transaction is referring to locked contracts 
+RESULT round 1: committed=1 of 2
+RESULT round 2 concurrent completion commandId=ds2-A code=0 msg=
+RESULT round 2 concurrent completion commandId=ds2-B code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,1c09a4ce): Rejected transaction is referring to locked contracts 
+RESULT round 2: committed=1 of 2
+RESULT round 3 concurrent completion commandId=ds3-A code=0 msg=
+RESULT round 3 concurrent completion commandId=ds3-B code=10 msg=LOCAL_VERDICT_LOCKED_CONTRACTS(2,660c087b): Rejected transaction is referring to locked contracts 
+RESULT round 3: committed=1 of 2
+RESULT sequential re-spend of an archived holding FAILED: CommandFailure Command execution failed.
+RESULT sally holdings: List(00073a8f4d97..(owner=sally, amount=30), 00814c62b621..(owner=sally, amount=30), 008652c40565..(owner=sally, amount=30), 005ac26190b6..(owner=sally, amount=50))

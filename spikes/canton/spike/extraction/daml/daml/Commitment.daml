@@ -1,0 +1,11 @@
+module Commitment where
+
+template Commitment
+  with
+    owner : Party
+    relayer : Party
+    path : Text
+    value : Text
+  where
+    signatory owner
+    observer relayer

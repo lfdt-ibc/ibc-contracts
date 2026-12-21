@@ -1,0 +1,30 @@
+== out/t13/p_alice_view_0.bin
+GenTransactionTree
+  SubmitterMetadata (v32) (303 B)
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData (v30): informees=['alice', 'consortium', 'p_alice', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1)], 'threshold': 1}]
+    ViewParticipantData (v32): core_inputs=1 created=['PacketOutcome'] (1903 B)
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=[]
+== out/t13/p_extra_view_0.bin
+GenTransactionTree
+  SubmitterMetadata (v32) (303 B)
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData (v30): informees=['alice', 'consortium', 'p_alice', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1)], 'threshold': 1}]
+    ViewParticipantData (v32): core_inputs=1 created=['PacketOutcome'] (1903 B)
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=[]
+== out/t13/p_issuer_view_0.bin
+GenTransactionTree
+  SubmitterMetadata (v32) (303 B)
+  CommonMetadata (v30) (164 B)
+  ParticipantMetadata (v30) (60 B)
+  TransactionView
+    ViewCommonData (v30): informees=['alice', 'consortium', 'p_alice', 'sally'] quorums=[{'confirmers(index,weight)': [(0, 1), (1, 1), (2, 1)], 'threshold': 3}, {'confirmers(index,weight)': [(1, 1)], 'threshold': 1}]
+    ViewParticipantData (v32): core_inputs=1 created=['PacketOutcome'] (1903 B)
+SUMMARY unblinded=['SubmitterMetadata', 'CommonMetadata', 'ParticipantMetadata', 'MerkleSeqElement', 'TransactionView', 'ViewCommonData', 'ViewParticipantData'] blinded=[]
+     12 MEDIATOR_SAYS_TX_TIMED_OUT',
+      2 MEDIATOR_SAYS_TX_TIMED_OUT(2,0): Rejected transaction as the mediator did not receive sufficient confirmations within the expected timeframe.
+exit=0

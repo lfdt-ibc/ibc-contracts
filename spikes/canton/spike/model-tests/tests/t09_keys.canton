@@ -1,0 +1,30 @@
+// T9: contract keys on LF 2.3 (keys DAR built with --target=2.3).
+val keysPkg = tryRun("upload keys DAR (LF 2.3)") { p_alice.dars.upload(sys.env("KEYS_DAR")) }
+emit("RESULT", s"keys DAR upload: ${keysPkg}")
+keysPkg.foreach { kp =>
+  def kid(e: String) = Identifier(kp, "Keys", e)
+  def mk(tag: String) = tryRun(s"create Keyed(alice, k1, $tag)") {
+    val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(createCmdT(kid("Keyed"), "owner" -> vP(alice), "k" -> vT("k1"), "tag" -> vT(tag))))
+    val c = tx.events.flatMap(_.event.created).head
+    emit("RESULT", s"created Keyed tag=$tag cid=${short(c.contractId)} contractKey=${c.contractKey.map(_.toString.take(120))}")
+    c.contractId
+  }
+  val c1 = mk("first")
+  val c2 = mk("second")
+  emit("RESULT", s"active Keyed contracts with key (alice,k1): ${acs(p_alice, alice).filter(_.templateId.entityName == "Keyed").map(c => short(c.contractId) + ":" + c.arguments("tag"))}")
+  val probe = p_alice.ledger_api.commands.submit(Seq(alice), Seq(createCmdT(kid("KeyProbe"), "owner" -> vP(alice)))).events.flatMap(_.event.created).head.contractId
+  tryRun("Look k1 (lookupByKey, fetchByKey, lookupNByKey)") {
+    val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmdT(kid("KeyProbe"), probe, "Look", "k" -> vT("k1"))))
+    val r = tx.events.flatMap(_.event.created).head
+    emit("RESULT", s"Look k1 => ${r.createArguments.get.fields.map(f => f.label + "=" + oneLine(f.value.get.sum.toString, 200)).mkString("; ")}")
+    emit("RESULT", s"(c1=${c1.map(short)}, c2=${c2.map(short)})")
+  }
+  tryRun("LookOnly missing key") {
+    val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmdT(kid("KeyProbe"), probe, "LookOnly", "k" -> vT("absent"))))
+    emit("RESULT", s"lookupByKey absent => ${tx.events.flatMap(_.event.created).head.createArguments.get.fields.map(f => f.label + "=" + oneLine(f.value.get.sum.toString, 120)).mkString("; ")}")
+  }
+  tryRun("Look missing key (fetchByKey)") {
+    p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmdT(kid("KeyProbe"), probe, "Look", "k" -> vT("absent"))))
+    emit("RESULT", "fetchByKey absent: committed (unexpected)")
+  }
+}

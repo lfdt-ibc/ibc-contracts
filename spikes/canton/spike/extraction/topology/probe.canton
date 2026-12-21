@@ -1,0 +1,7 @@
+// Probe: print what P2 got from the sequencer
+utils.retry_until_true(participant2.ledger_api.updates.transactions(Set(relayer), completeAfter = 1).nonEmpty)
+val msgs = participant2.testing.sequencer_messages(psid, limit = PositiveInt.tryCreate(10000))
+println(s"P2 sequencer messages: ${msgs.size}")
+msgs.takeRight(12).foreach { m => println("MSG " + m.getClass.getSimpleName + " " + m.toString.take(1500)) }
+println("MEDIATORS " + mediator1.id + " " + mediator2.id)
+println(mediator1.keys.public.list().map(_.toString).mkString("\n"))

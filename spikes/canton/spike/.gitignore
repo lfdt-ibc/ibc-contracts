@@ -1,0 +1,10 @@
+out/
+**/out/
+**/cache/
+**/lib/forge-std/
+**/.daml/
+**/node_modules/
+**/__pycache__/
+*.log
+.combined.canton
+**/package-lock.json

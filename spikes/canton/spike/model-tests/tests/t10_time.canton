@@ -1,0 +1,13 @@
+// T10: ledger time vs record time.
+val dyn = p_alice.topology.synchronizer_parameters.get_dynamic_synchronizer_parameters(psid.logical)
+emit("RESULT", s"dynamic params: ledgerTimeRecordTimeTolerance=${dyn.ledgerTimeRecordTimeTolerance} preparationTimeRecordTimeTolerance=${dyn.preparationTimeRecordTimeTolerance} mediatorDeduplicationTimeout=${dyn.mediatorDeduplicationTimeout} confirmationResponseTimeout=${dyn.confirmationResponseTimeout}")
+def attest(label: String, minLt: Option[java.time.Instant]) = tryRun(s"submit $label") {
+  val before = java.time.Instant.now()
+  val tx = p_issuer.ledger_api.commands.submit(Seq(issuer), Seq(createCmd("Attestation", "operator" -> vP(issuer), "claim" -> vT(label), "observers" -> vL())),
+    minLedgerTimeAbs = minLt, optTimeout = Some(secs(180)))
+  val lt = micros(tx.effectiveAt.get); val rt = micros(tx.recordTime.get)
+  emit("RESULT", s"$label: committed; ledger_time - record_time = ${(lt - rt) / 1000} ms; record_time - submit wallclock = ${(rt - (before.toEpochMilli * 1000)) / 1000} ms; wall time to commit = ${java.time.Duration.between(before, java.time.Instant.now()).toMillis} ms")
+}
+attest("no skew", None)
+attest("min ledger time = now + 30s", Some(java.time.Instant.now().plusSeconds(30)))
+attest("min ledger time = now + 90s", Some(java.time.Instant.now().plusSeconds(90)))

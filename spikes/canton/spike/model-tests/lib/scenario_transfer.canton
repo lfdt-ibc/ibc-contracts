@@ -1,0 +1,14 @@
+// Shared scenario: issuer gives Alice 100; Sally (co-signed with the issuer) preapproves Alice; Alice transfers 30 to Sally.
+val h0 = setupAliceHolding(100)
+val pre = setupPreapproval(p_sally, sally, Seq(alice))
+val ttx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(transferCmd(h0, pre, 30)))
+val updateId = ttx.updateId
+utils.retry_until_true(acs(p_sally, sally).exists(_.templateId.entityName == "Holding"))
+utils.retry_until_true(findResult(p_sally, updateId).nonEmpty)
+val resultHit = findResult(p_alice, updateId).head
+val resCrm = resultHit._3
+val reqTs = resCrm.requestId.unwrap
+val resTs = resultHit._1.timestamp
+emit("INFO", s"transfer update_id=$updateId request_ts=${reqTs.toMicros} result_ts=${resTs.toMicros} verdict=${resCrm.verdict} mediator_sigs=${resultHit._2.signatures.size}")
+writeText("reqts.txt", reqTs.toMicros.toString)
+writeText("rests.txt", resTs.toMicros.toString)

@@ -1,0 +1,26 @@
+// T1: every confirming party must approve. Who confirms (from the decrypted views), then the issuer goes offline.
+val h0 = setupAliceHolding(100)
+val pre = setupPreapproval(p_sally, sally, Seq(alice))
+val dyn = p_alice.topology.synchronizer_parameters.get_dynamic_synchronizer_parameters(psid.logical)
+emit("INFO", s"confirmationResponseTimeout=${dyn.confirmationResponseTimeout} mediatorReactionTimeout=${dyn.mediatorReactionTimeout}")
+// control transfer with everyone online: show the confirmers per view
+val tx1 = p_alice.ledger_api.commands.submit(Seq(alice), Seq(transferCmd(h0, pre, 10)))
+val change = created(tx1, "Holding").filter(c => acs(p_alice, alice).exists(_.contractId == c)).head
+val req1 = findResult(p_alice, tx1.updateId).head._3.requestId.unwrap
+decryptViewsAt(p_alice, req1).foreach { case (i, r) => r.foreach(_.foreach { t =>
+  val vcd = t.toString.linesIterator.map(_.trim).filter(l => l.startsWith("informees") || l.startsWith("quorums")).mkString(" ")
+  emit("RESULT", s"online transfer view ${t.viewPosition}: $vcd")
+}) }
+emit("RESULT", s"online transfer committed: ${tx1.updateId}")
+
+p_issuer.stop()
+emit("INFO", s"p_issuer stopped; alice now transfers 20 of ${short(change)}")
+val off = p_alice.ledger_api.state.end()
+val t0 = System.currentTimeMillis
+tryRun("transfer with issuer offline") {
+  val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(transferCmd(change, pre, 20)), optTimeout = Some(secs(120)))
+  emit("RESULT", s"transfer with issuer offline COMMITTED ${tx.updateId}")
+}
+emit("RESULT", s"submit returned after ${(System.currentTimeMillis - t0) / 1000}s")
+completionsSince(p_alice, alice, 1, off).foreach(c => emit("RESULT", "completion " + statusLine(c)))
+emit("RESULT", s"alice holdings afterwards: ${holdings(p_alice, alice)}")

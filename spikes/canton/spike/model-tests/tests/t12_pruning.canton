@@ -1,0 +1,30 @@
+// T12: prune P_sally past the transfer; are the stored sequenced events and views gone?
+val sallyEnd = p_sally.ledger_api.state.end()
+def storedAtReq() = delivers(p_sally).count(_._2.timestamp == reqTs)
+emit("RESULT", s"before pruning: P_sally events stored at request ts=${storedAtReq()}, total stored=${allEventTimestamps(p_sally).size}")
+emit("RESULT", s"before pruning: decryptable views at request ts=${decryptViewsAt(p_sally, reqTs).count(_._2.isRight)}")
+emit("INFO", s"reconciliationInterval now=${p_sally.topology.synchronizer_parameters.get_dynamic_synchronizer_parameters(psid.logical).reconciliationInterval}")
+var safe: Option[Long] = None
+val deadline = System.currentTimeMillis + 90000
+while (safe.forall(_ < sallyEnd) && System.currentTimeMillis < deadline) {
+  // activity on the synchronizer so time (and ACS commitment ticks) advance for everyone
+  Seq(p_issuer, p_alice, p_outsider, p_extra).foreach(p => try p_sally.health.ping(p) catch { case _: Throwable => () })
+  Thread.sleep(5000)
+  safe = p_sally.pruning.find_safe_offset(java.time.Instant.now())
+  emit("INFO", s"safe pruning offset=$safe (transfer is at or before $sallyEnd); sally ledger end=${p_sally.ledger_api.state.end()}")
+}
+emit("RESULT", s"find_safe_offset after waiting: $safe (need >= $sallyEnd)")
+// Try pruning anyway at the ledger end; Canton rejects if unsafe, which tells us why.
+val target = safe.filter(_ >= sallyEnd).getOrElse(p_sally.ledger_api.state.end() - 1) // prune_up_to must be < ledger end
+tryRun(s"prune P_sally up to $target") {
+  p_sally.pruning.prune(target)
+  emit("RESULT", s"pruned P_sally up to offset $target (>= $sallyEnd)")
+}
+val after = allEventTimestamps(p_sally)
+emit("RESULT", s"after pruning attempt: P_sally events stored at request ts=${storedAtReq()}, total stored=${after.size}, oldest=${after.headOption.map(_.toMicros)} (request ts=${reqTs.toMicros})")
+tryRun("after pruning: decrypt views at request ts") { emit("RESULT", s"after pruning decrypt: ${decryptViewsAt(p_sally, reqTs).map(_._2.isRight)}") }
+tryRun("after pruning: Ledger API transactions from offset 0") {
+  val u = p_sally.ledger_api.updates.transactions(Set(sally), completeAfter = PositiveInt.one, timeout = secs(5))
+  emit("RESULT", s"after pruning: transactions from offset 0: ${u.map(_.updateId)}")
+}
+emit("RESULT", s"after pruning: P_sally ACS holdings still: ${holdings(p_sally, sally)}")

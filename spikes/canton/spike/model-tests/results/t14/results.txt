@@ -1,0 +1,11 @@
+INFO psid=model::12200c4f1d9d55d32eb79995e87210dae62d34531d6670ad2c0dce5b2ae895ffa41f::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO transfer update_id=1220a110c275bd34e55678ef2b65001b4bd63f352d174f774f15d8fef08533f4eca4 request_ts=1797517108843848 result_ts=1797517109257475 verdict=Approve mediator_sigs=2
+RESULT p_alice: stored event at request_id ts exists=true; it carries RootHashMessage root=1220a110c275bd34e55678ef2b65001b4bd63f352d174f774f15d8fef08533f4eca4 (== update_id: true); encrypted view messages=2
+RESULT p_sally: stored event at request_id ts exists=true; it carries RootHashMessage root=1220a110c275bd34e55678ef2b65001b4bd63f352d174f774f15d8fef08533f4eca4 (== update_id: true); encrypted view messages=1
+RESULT request_id=1797517108843848
+RESULT alice Ledger API record_time=1797517108843848 effective_at(ledger time)=1797517109057719
+RESULT sally Ledger API record_time=1797517108843848 effective_at=1797517109057719
+RESULT request_id == record_time (alice, sally): true, true
+RESULT result (verdict) event ts=1797517109257475 (record time is the REQUEST time, not the verdict time: true)
+RESULT update_id=1220a110c275bd34e55678ef2b65001b4bd63f352d174f774f15d8fef08533f4eca4; ConfirmationResultMessage.root_hash=1220a110c275bd34e55678ef2b65001b4bd63f352d174f774f15d8fef08533f4eca4; equal=true
+RESULT ConfirmationResultMessage.request_id=1797517108843848

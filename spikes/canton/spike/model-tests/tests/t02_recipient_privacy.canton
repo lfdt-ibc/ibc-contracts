@@ -1,0 +1,19 @@
+// T2: what Sally's participant learns about Alice's transfer.
+emit("RESULT", s"P_sally ACS (party sally): ${acs(p_sally, sally).map(c => c.templateId.entityName + " " + short(c.contractId) + " " + c.arguments.view.mapValues(_.toString.takeWhile(_ != ':')).toMap).mkString("; ")}")
+emit("RESULT", s"P_alice ACS (party alice): ${acs(p_alice, alice).map(c => c.templateId.entityName + " " + short(c.contractId) + " " + c.arguments.view.mapValues(_.toString.takeWhile(_ != ':')).toMap).mkString("; ")}")
+txOf(p_sally, sally, updateId, 3, TRANSACTION_SHAPE_ACS_DELTA).foreach(t => emit("RESULT", s"P_sally Ledger API (ACS delta): ${describeEvents(t)}"))
+txOf(p_sally, sally, updateId, 3, TRANSACTION_SHAPE_LEDGER_EFFECTS).foreach(t => emit("RESULT", s"P_sally Ledger API (ledger effects): ${describeEvents(t)}"))
+txOf(p_alice, alice, updateId, 3, TRANSACTION_SHAPE_LEDGER_EFFECTS).foreach(t => emit("RESULT", s"P_alice Ledger API (ledger effects): ${describeEvents(t)}"))
+for (p <- Seq(p_alice, p_sally)) {
+  val ev = delivers(p).find(_._2.timestamp == reqTs).getOrElse(sys.error("no request event"))
+  writeBytes(s"${p.name}_request_event.bin", ev._1.toByteString.toByteArray)
+  emit("RESULT", s"${p.name} stored request event envelopes: ${envelopeSummary(ev._2)}")
+  decryptViewsAt(p, reqTs).foreach { case (i, r) => r match {
+    case Left(err) => emit("RESULT", s"${p.name} encrypted view message $i: NOT decryptable: ${oneLine(err, 200)}")
+    case Right(trees) => trees.zipWithIndex.foreach { case (t, j) =>
+      writeBytes(s"${p.name}_view_${i}_${j}.bin", t.toByteString.toByteArray)
+      writeText(s"${p.name}_view_${i}_${j}.txt", t.toString)
+      emit("RESULT", s"${p.name} decrypted view message $i tree $j: viewPosition=${t.viewPosition} rootHash==updateId: ${hex(t.tree.rootHash.unwrap.getCryptographicEvidence.toByteArray) == updateId}")
+    }
+  } }
+}

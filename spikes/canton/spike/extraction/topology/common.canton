@@ -1,0 +1,53 @@
+// Shared bootstrap: synchronizer with 2 mediators (threshold 2), parties, DAR, one Commitment contract.
+import com.digitalasset.canton.config.RequireTypes.PositiveInt
+import com.digitalasset.canton.version.ProtocolVersion
+import com.daml.ledger.api.v2.commands.{Command, CreateCommand}
+import com.daml.ledger.api.v2.value.{Identifier, Record, RecordField, Value}
+import java.nio.file.{Files, Paths}
+
+val outDir = Paths.get(sys.env.getOrElse("SPIKE_OUT", "../out"))
+Files.createDirectories(outDir)
+def writeBytes(name: String, b: Array[Byte]): Unit = { Files.write(outDir.resolve(name), b); println(s"wrote ${outDir.resolve(name)} (${b.length} bytes)") }
+def writeText(name: String, s: String): Unit = writeBytes(name, s.getBytes("UTF-8"))
+
+nodes.local.start()
+
+val psid = bootstrap.synchronizer(
+  synchronizerName = "spike",
+  sequencers = Seq(sequencer1),
+  mediators = Seq(mediator1, mediator2),
+  synchronizerOwners = Seq(sequencer1),
+  synchronizerThreshold = PositiveInt.one,
+  mediatorThreshold = PositiveInt.two,
+)
+println(s"PSID=${psid.toProtoPrimitive} PV=${ProtocolVersion.forSynchronizer}")
+
+participant1.synchronizers.connect_local(sequencer1, "spike")
+participant2.synchronizers.connect_local(sequencer1, "spike")
+utils.retry_until_true(participant1.synchronizers.active("spike") && participant2.synchronizers.active("spike"))
+
+val owner = participant1.parties.enable("ibc")
+val relayer = participant2.parties.enable("relayer")
+utils.retry_until_true(participant1.parties.list("relayer").nonEmpty && participant2.parties.list("ibc").nonEmpty)
+
+val darPath = sys.env.getOrElse("SPIKE_DAR", "../daml/.daml/dist/ibc-commitment-0.0.1.dar")
+val pkgId = participant1.dars.upload(darPath)
+participant2.dars.upload(darPath)
+println(s"PKG=$pkgId owner=${owner.toProtoPrimitive} relayer=${relayer.toProtoPrimitive}")
+
+def text(s: String) = Some(Value(Value.Sum.Text(s)))
+def party(p: com.digitalasset.canton.topology.PartyId) = Some(Value(Value.Sum.Party(p.toProtoPrimitive)))
+val createCmd = Command(Command.Command.Create(CreateCommand(
+  templateId = Some(Identifier(pkgId, "Commitment", "Commitment")),
+  createArguments = Some(Record(None, Seq(
+    RecordField("owner", party(owner)),
+    RecordField("relayer", party(relayer)),
+    RecordField("path", text("commitments/ports/transfer/channels/channel-0/sequences/1")),
+    RecordField("value", text("0xdeadbeefcafebabe00112233445566778899aabbccddeeff0011223344556677")),
+  ))),
+)))
+val tx = participant1.ledger_api.commands.submit(Seq(owner), Seq(createCmd))
+val updateId = tx.updateId
+println(s"UPDATE_ID=$updateId offset=${tx.offset} events=${tx.events.size}")
+val createdCid = tx.events.head.getCreated.contractId
+println(s"CONTRACT_ID=$createdCid")

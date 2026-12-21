@@ -1,0 +1,8 @@
+INFO psid=s1::12202a86c747c59f1326c67c42f8e9324495857b0a03e7d0eaba1d013a98164c2ead::38-0 pkg=dbbbbffd0acd6048024901674a16278c3347105a425a0a413ec2b4a305eeb826
+RESULT honest: Commitment committed update_id=122010c8894897fb1f94.. verdict=Approve
+RESULT honest_bound: BoundCommitment committed update_id=1220186b1f80b0b8068a.. verdict=Approve
+RESULT bound_x_self: BoundCommitment committed update_id=1220d602f65e3e3badf6.. verdict=Approve
+RESULT forgery_c0: Commitment committed update_id=12209f8525ee14cef274.. verdict=Approve
+RESULT forgery_c1: Commitment committed update_id=1220c9fd4aab894339d1.. verdict=Approve
+RESULT D forgery: X co-signs a BoundCommitment whose payload names ift FAILED: CommandFailure Command execution failed.
+RESULT exported 34 topology transactions

@@ -1,0 +1,9 @@
+INFO psid=model::1220c06ff09e37c7d6feacc29e5ef81d4f3f750331d0d84c8a9beb246b847cf44613::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+RESULT keys DAR upload: Some(ee7530c8e10d5d3fe58329cf8040cc5c507803c9c1ff68665f10ef026c1bb908)
+RESULT created Keyed tag=first cid=0074353d5baf.. contractKey=Some(Value(Record(Record(Some(Identifier(5aee9b21b8e9a4c4975b5f4c4198e6e6e8469df49e2010820e792f393db870f4,DA.Types,Tuple2)),V)
+RESULT created Keyed tag=second cid=00b8f82c365f.. contractKey=Some(Value(Record(Record(Some(Identifier(5aee9b21b8e9a4c4975b5f4c4198e6e6e8469df49e2010820e792f393db870f4,DA.Types,Tuple2)),V)
+RESULT active Keyed contracts with key (alice,k1): List(0074353d5baf..:first, 00b8f82c365f..:second)
+RESULT Look k1 => owner=Party(alice::1220143fbbd4b471f205e6d90d2e045d9760de05d4bec307315cd3bbc79b25ecb4c3); k=Text(k1); lookupResult=Optional(Optional(Some(Value(ContractId(00b8f82c365fb2cf2b81ec4095863abaeeea32490546d99b8b002ff7d5b4a07d19ca121220bc729389da48639d8a5e33343f86a3db562f90ae8ef95b21ebaeac4f2c8d9f8d))))); fetchedCid=ContractId(00b8f82c365fb2cf2b81ec4095863abaeeea32490546d99b8b002ff7d5b4a07d19ca121220bc729389da48639d8a5e33343f86a3db562f90ae8ef95b21ebaeac4f2c8d9f8d); fetchedTag=Text(second); nByKey=List(List(Vector(Value(ContractId(00b8f82c365fb2cf2b81ec4095863abaeeea32490546d99b8b002ff7d5b4a07d19ca121220bc729389da48639d8a5e33343f86a3db562f90ae8ef95b21ebaeac4f2c8d9f8d)), Value(ContractId(0074353; nTags=List(List(Vector(Value(Text(second)), Value(Text(first)))))
+RESULT (c1=Some(0074353d5baf..), c2=Some(00b8f82c365f..))
+RESULT lookupByKey absent => owner=Party(alice::1220143fbbd4b471f205e6d90d2e045d9760de05d4bec307315cd3bbc79b25ecb4c3); k=Text(absent)
+RESULT Look missing key (fetchByKey) FAILED: CommandFailure Command execution failed.

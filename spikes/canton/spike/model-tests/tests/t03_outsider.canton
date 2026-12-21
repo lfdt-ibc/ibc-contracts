@@ -1,0 +1,20 @@
+// T3: P_outsider hosts no stakeholder of the transfer.
+val ts = allEventTimestamps(p_outsider)
+emit("RESULT", s"P_outsider stored events: total=${ts.size}; at request ts: ${ts.contains(reqTs)}; at result ts: ${ts.contains(resTs)}")
+val win = ts.filter(t => t >= reqTs.minusSeconds(5) && t <= resTs.plusSeconds(5))
+emit("RESULT", s"P_outsider events within [request-5s, result+5s]: ${win.map(_.toMicros)}")
+delivers(p_outsider).filter(d => d._2.timestamp >= reqTs.minusSeconds(5) && d._2.timestamp <= resTs.plusSeconds(5)).foreach(d =>
+  emit("RESULT", s"  outsider event ${d._2.timestamp.toMicros}: ${envelopeSummary(d._2)}"))
+for (p <- Seq(p_issuer, p_alice, p_sally, p_extra)) {
+  val pts = allEventTimestamps(p)
+  emit("RESULT", s"${p.name} stored events: total=${pts.size}; at request ts: ${pts.contains(reqTs)}; at result ts: ${pts.contains(resTs)}")
+}
+emit("RESULT", s"P_outsider ACS(outsider)=${acs(p_outsider, outsider).size}; ledger end=${p_outsider.ledger_api.state.end()}")
+tryRun("P_outsider updates for party outsider (expect none within 5s)") {
+  val u = p_outsider.ledger_api.updates.transactions(Set(outsider), completeAfter = PositiveInt.one, timeout = secs(5))
+  emit("RESULT", s"P_outsider transactions for outsider: ${u.size}")
+}
+tryRun("P_outsider transaction by id") {
+  val u = p_outsider.ledger_api.updates.transactions(Set(outsider), completeAfter = PositiveInt.tryCreate(1000), timeout = secs(3))
+  emit("RESULT", s"P_outsider sees update $updateId: ${u.exists(_.updateId == updateId)}")
+}

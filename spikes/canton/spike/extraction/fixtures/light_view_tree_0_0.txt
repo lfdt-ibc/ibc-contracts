@@ -1,0 +1,43 @@
+LightTransactionViewTree(
+  GenTransactionTree(
+    submitter metadata = SubmitterMetadata(
+      act as = ibc::12208860f069...,
+      user id = CantonConsole,
+      command id = 7fc7e248-f439-4e07-b21f-b3226fbdca99,
+      submitting participant = PAR::participant1::12208860f069...,
+      salt = 59e4a285d89e,
+      submission id = 93e3a986-b42c-4554-9eea-d81909479daa,
+      deduplication period = (offset=None),
+      max sequencing time = 2026-12-16T17:43:15.292418Z
+    ),
+    common metadata = CommonMetadata(synchronizer id = spike::122084d147d0...::38-0, mediator = MediatorGroupRecipient(group = 0), uuid = f437aa50-241..., salt = 0525ca76969a),
+    participant metadata = ParticipantMetadata(ledger time = 2026-12-16T17:42:15.292418Z, preparation time = 2026-12-16T17:42:15.292418Z, salt = cff7f0ecb795),
+    roots = MerkleSeq(
+      root hash = Some(SHA-256:93925105263c...),
+      Singleton(
+        TransactionView(
+          root hash = SHA-256:1666f389b067...,
+          view common data = ViewCommonData(
+            view confirmation parameters = ViewConfirmationParameters(
+              informees = Set(ibc::12208860f069..., participant1::12208860f069..., relayer::1220228c0b0c...),
+              quorums = Quorum(confirmers = Map(ibc::12208860f069... -> 1, participant1::12208860f069... -> 1), threshold = 2)
+            ),
+            salt = a6bb69d21458
+          ),
+          view participant data = ViewParticipantData(
+            created core = CreatedContract(
+              ContractInstanceImpl(
+                contractId = ee825c3a1c20...ca121220f0c05e49...,
+                metadata = ContractMetadata(signatories = ibc::12208860f069..., stakeholders = Set(ibc::12208860f069..., relayer::1220228c0b0c...)),
+                created at = 2026-12-16T17:42:15.292418Z
+              )
+            ),
+            action description = CreateActionDescription(contract Id = ee825c3a1c20...ca121220f0c05e49..., seed = dbf07cad6992...),
+            salt = dce043641f0d
+          ),
+          subviews = TransactionSubviews(MerkleSeq())
+        )
+      )
+    )
+  )
+)

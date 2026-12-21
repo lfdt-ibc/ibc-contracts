@@ -1,0 +1,50 @@
+// T13: a consortium party hosted on two participants with PartyToParticipant threshold 2.
+// A threshold>1 party cannot submit (DECENTRALIZED_PARTY_CANNOT_SUBMIT), so the consortium is a SIGNATORY of a
+// ReceiptTracker created while the threshold was still 1, and Alice exercises a consuming choice on it: the consortium
+// must then confirm (as signatory of the consumed contract) with threshold 2 across its two hosting participants.
+import com.digitalasset.canton.topology.transaction.ParticipantPermission
+val consortium = PartyId.tryCreate("consortium", p_issuer.id.uid.namespace)
+val hosting = Seq(p_issuer.id -> ParticipantPermission.Submission, p_extra.id -> ParticipantPermission.Confirmation)
+def ptp() = p_issuer.topology.party_to_participant_mappings.list(psid.logical, filterParty = "consortium")
+def host(th: Int) = {
+  p_issuer.topology.party_to_participant_mappings.propose(consortium, hosting, threshold = PositiveInt.tryCreate(th), store = psid.logical, synchronize = None)
+  // p_extra must co-sign only when it is added as a host; a threshold change is authorized by the party's namespace alone
+  if (th == 1) p_extra.topology.party_to_participant_mappings.propose(consortium, hosting, threshold = PositiveInt.tryCreate(th), store = psid.logical, synchronize = None)
+  utils.retry_until_true(Seq(p_issuer, p_extra, p_alice).forall(_.topology.party_to_participant_mappings.list(psid.logical, filterParty = "consortium")
+    .exists(r => r.item.participants.size == 2 && r.item.threshold.value == th)))
+  Thread.sleep(2000)
+}
+host(1)
+utils.retry_until_true(p_issuer.parties.list("consortium").nonEmpty)
+def newTracker(seq: Long) = {
+  val tx = p_issuer.ledger_api.commands.submit(Seq(consortium), Seq(createCmd("ReceiptTracker",
+    "chain" -> vP(consortium), "receiverRelayer" -> vP(alice), "timeoutRelayer" -> vP(sally), "sequence" -> vI(seq))))
+  val c = created(tx, "ReceiptTracker").head; waitSees(p_alice, alice, c); c
+}
+val tr1 = newTracker(1); val tr2 = newTracker(2)
+host(2)
+emit("RESULT", s"PartyToParticipant now: ${oneLine(ptp().head.item.toString, 400)}")
+tryRun("consortium submits directly with threshold 2") {
+  p_issuer.ledger_api.commands.submit(Seq(consortium), Seq(createCmd("ConsortiumRecord", "consortium" -> vP(consortium), "note" -> vT("x"))))
+}
+val tx1 = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmd("ReceiptTracker", tr1, "RecvPacket")))
+emit("RESULT", s"both hosts online: alice's RecvPacket committed ${tx1.updateId}")
+val r1 = findResult(p_alice, tx1.updateId).head._3.requestId.unwrap
+for (p <- Seq(p_issuer, p_extra, p_alice)) decryptViewsAt(p, r1).foreach { case (i, r) => r match {
+  case Left(e) => emit("RESULT", s"${p.name} view $i not decryptable: ${oneLine(e, 200)}")
+  case Right(ts) => ts.foreach { t =>
+    writeText(s"${p.name}_view_$i.txt", t.toString); writeBytes(s"${p.name}_view_$i.bin", t.toByteString.toByteArray)
+    emit("RESULT", s"${p.name} decrypted view ${t.viewPosition}: ${t.toString.linesIterator.map(_.trim).filter(l => l.startsWith("informees") || l.startsWith("quorums")).mkString(" ")}")
+  }
+} }
+p_extra.stop()
+emit("INFO", "p_extra stopped")
+val off = p_alice.ledger_api.state.end()
+val t0 = System.currentTimeMillis
+tryRun("alice RecvPacket on consortium tracker with p_extra offline") {
+  val tx = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmd("ReceiptTracker", tr2, "RecvPacket")), optTimeout = Some(secs(120)))
+  emit("RESULT", s"p_extra offline: COMMITTED ${tx.updateId}")
+}
+emit("RESULT", s"submit returned after ${(System.currentTimeMillis - t0) / 1000}s")
+completionsSince(p_alice, alice, 1, off).foreach(c => emit("RESULT", "completion " + statusLine(c)))
+emit("RESULT", s"trackers still active at alice: ${acs(p_alice, alice).filter(_.templateId.entityName == "ReceiptTracker").map(_.arguments("sequence"))}")

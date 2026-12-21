@@ -1,0 +1,2 @@
+// T5: the mediators' view. Raw events are read from the mediators' Postgres DBs by t05.sh (no console command exists).
+emit("INFO", s"see t05.sh output for mediator DB dumps at request ts ${reqTs.toMicros}")

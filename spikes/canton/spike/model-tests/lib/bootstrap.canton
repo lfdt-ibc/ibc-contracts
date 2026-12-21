@@ -1,0 +1,159 @@
+// Shared bootstrap for every model test (prepended to each test script by lib/run.sh).
+import com.digitalasset.canton.config.RequireTypes.PositiveInt
+import com.digitalasset.canton.version.ProtocolVersion
+import com.digitalasset.canton.topology.PartyId
+import com.daml.ledger.api.v2.commands.{Command, CreateCommand, ExerciseCommand}
+import com.daml.ledger.api.v2.value.{Identifier, Record, RecordField, Value}
+import com.daml.ledger.api.v2.transaction.{Transaction => LapiTx}
+import com.digitalasset.canton.protocol.messages._
+import com.digitalasset.canton.sequencing.protocol._
+import com.digitalasset.canton.data._
+import com.digitalasset.canton.store.SessionKeyStoreWithNoEviction
+import com.digitalasset.canton.tracing.TraceContext
+import com.digitalasset.canton.lifecycle.FutureUnlessShutdown
+import com.digitalasset.canton.serialization.DefaultDeserializationError
+import com.digitalasset.canton.console.LocalParticipantReference
+import java.nio.file.{Files, Paths, StandardOpenOption}
+import scala.concurrent.Await
+import scala.concurrent.duration._
+
+val outDir = Paths.get(sys.env("TEST_OUT"))
+def writeBytes(name: String, b: Array[Byte]): Unit = Files.write(outDir.resolve(name), b)
+def writeText(name: String, s: String): Unit = writeBytes(name, s.getBytes("UTF-8"))
+def emit(tag: String, s: String): Unit = {
+  println(s"$tag $s")
+  Files.write(outDir.resolve("results.txt"), s"$tag $s\n".getBytes("UTF-8"), StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+}
+def hex(b: Array[Byte]) = b.map("%02x".format(_)).mkString
+def oneLine(s: String, n: Int = 600) = s.replaceAll("\\s+", " ").take(n)
+
+nodes.local.start()
+val psid = bootstrap.synchronizer(
+  synchronizerName = "model",
+  sequencers = Seq(sequencer1),
+  mediators = Seq(mediator1, mediator2),
+  synchronizerOwners = Seq(sequencer1),
+  synchronizerThreshold = PositiveInt.one,
+  mediatorThreshold = PositiveInt.two,
+)
+val allPs = Seq(p_issuer, p_alice, p_sally, p_outsider, p_extra)
+allPs.foreach(_.synchronizers.connect_local(sequencer1, "model"))
+utils.retry_until_true(allPs.forall(_.synchronizers.active("model")))
+val issuer = p_issuer.parties.enable("issuer")
+val alice = p_alice.parties.enable("alice")
+val sally = p_sally.parties.enable("sally")
+val outsider = p_outsider.parties.enable("outsider")
+utils.retry_until_true(allPs.forall(p => Seq("issuer", "alice", "sally", "outsider").forall(n => p.parties.list(n).nonEmpty)))
+val pkgId = p_issuer.dars.upload(sys.env("MODEL_DAR"))
+allPs.filterNot(_ == p_issuer).foreach(_.dars.upload(sys.env("MODEL_DAR")))
+Thread.sleep(3000)
+emit("INFO", s"psid=${psid.toProtoPrimitive} pv=${ProtocolVersion.forSynchronizer} pkg=$pkgId")
+
+// ---------------------------------------------------------------- Ledger API helpers
+def tid(entity: String) = Identifier(pkgId, "Model", entity)
+def vP(p: PartyId) = Value(Value.Sum.Party(p.toProtoPrimitive))
+def vT(s: String) = Value(Value.Sum.Text(s))
+def vI(i: Long) = Value(Value.Sum.Int64(i))
+def vC(c: String) = Value(Value.Sum.ContractId(c))
+def vL(xs: Value*) = Value(Value.Sum.List(com.daml.ledger.api.v2.value.List(xs)))
+def rec(fs: Seq[(String, Value)]) = Record(None, fs.map(f => RecordField(f._1, Some(f._2))))
+def createCmd(entity: String, fs: (String, Value)*) =
+  Command(Command.Command.Create(CreateCommand(Some(tid(entity)), Some(rec(fs)))))
+def exCmd(entity: String, cid: String, choice: String, fs: (String, Value)*) =
+  Command(Command.Command.Exercise(ExerciseCommand(Some(tid(entity)), cid, choice, Some(Value(Value.Sum.Record(rec(fs)))))))
+def created(tx: LapiTx, entity: String): Seq[String] =
+  tx.events.flatMap(_.event.created).filter(_.templateId.exists(_.entityName == entity)).map(_.contractId)
+def acs(p: LocalParticipantReference, party: PartyId) = p.ledger_api.state.acs.of_party(party)
+def waitSees(p: LocalParticipantReference, party: PartyId, cid: String): Unit =
+  utils.retry_until_true(acs(p, party).exists(_.contractId == cid))
+def short(cid: String) = cid.take(12) + ".."
+def holdings(p: LocalParticipantReference, party: PartyId) =
+  acs(p, party).filter(_.templateId.entityName == "Holding").map(c => s"${short(c.contractId)}(owner=${c.arguments("owner").toString.takeWhile(_ != ':')}, amount=${c.arguments("amount")})")
+
+def setupAliceHolding(amount: Long): String = {
+  val tx1 = p_issuer.ledger_api.commands.submit(Seq(issuer), Seq(createCmd("HoldingOffer", "issuer" -> vP(issuer), "owner" -> vP(alice), "amount" -> vI(amount))))
+  val offer = created(tx1, "HoldingOffer").head
+  waitSees(p_alice, alice, offer)
+  val tx2 = p_alice.ledger_api.commands.submit(Seq(alice), Seq(exCmd("HoldingOffer", offer, "AcceptHolding")))
+  created(tx2, "Holding").head
+}
+def setupPreapproval(receiverP: LocalParticipantReference, receiver: PartyId, senders: Seq[PartyId]): String = {
+  val tx1 = receiverP.ledger_api.commands.submit(Seq(receiver), Seq(createCmd("PreapprovalProposal",
+    "issuer" -> vP(issuer), "receiver" -> vP(receiver), "senders" -> vL(senders.map(vP): _*))))
+  val prop = created(tx1, "PreapprovalProposal").head
+  waitSees(p_issuer, issuer, prop)
+  val tx2 = p_issuer.ledger_api.commands.submit(Seq(issuer), Seq(exCmd("PreapprovalProposal", prop, "ApprovePreapproval")))
+  val pre = created(tx2, "Preapproval").head
+  senders.foreach(s => if (s == alice) waitSees(p_alice, alice, pre))
+  pre
+}
+def transferCmd(holding: String, pre: String, qty: Long) =
+  exCmd("Holding", holding, "Transfer", "preapproval" -> vC(pre), "qty" -> vI(qty))
+
+// ---------------------------------------------------------------- raw sequenced events (route A from the spike)
+implicit val tc: TraceContext = TraceContext.empty
+def awaitUS[A](f: FutureUnlessShutdown[A]): A = Await.result(f.unwrap, 60.seconds).onShutdown(sys.error("shutdown"))
+def delivers(p: LocalParticipantReference) =
+  p.testing.sequencer_messages(psid, limit = PositiveInt.tryCreate(100000))
+    .flatMap(_.underlying.toList).map(se => (se, se.content))
+    .collect { case (se, d: Deliver[_]) => (se, d.asInstanceOf[Deliver[Batch[DefaultOpenEnvelope]]]) }
+def allEventTimestamps(p: LocalParticipantReference) =
+  p.testing.sequencer_messages(psid, limit = PositiveInt.tryCreate(100000)).map(_.timestamp)
+def rootHex(updateId: String) = updateId // update_id = "1220" + hex(root hash) (spike T14)
+def findResult(p: LocalParticipantReference, updateId: String) = for {
+  (se, d) <- delivers(p)
+  env <- d.batch.envelopes
+  spm <- env.protocolMessage match { case s: SignedProtocolMessage[_] => List(s); case _ => Nil }
+  crm <- spm.message match { case c: ConfirmationResultMessage => List(c); case _ => Nil }
+  if hex(crm.rootHash.unwrap.getCryptographicEvidence.toByteArray) == updateId
+} yield (d, spm, crm)
+
+class LightTreeDeser(ctx: LightTransactionViewTreeDeserializationContext, pv: ProtocolVersion)
+    extends (com.google.protobuf.ByteString => Either[com.digitalasset.canton.serialization.DeserializationError, LightTransactionViewTree]) {
+  def apply(bytes: com.google.protobuf.ByteString) =
+    LightTransactionViewTree.fromByteString(ctx, pv)(bytes) match {
+      case Left(err) => Left(DefaultDeserializationError(err.message))
+      case Right(v) => Right(v)
+    }
+}
+/** Decrypts every EncryptedViewMessage that p received at sequencing time reqTs. */
+def decryptViewsAt(p: LocalParticipantReference, reqTs: CantonTimestamp): Seq[(Int, Either[String, Seq[LightTransactionViewTree]])] = {
+  implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.global
+  val reqDeliver = delivers(p).map(_._2).find(_.timestamp == reqTs).getOrElse(sys.error(s"no event at $reqTs on ${p.name}"))
+  val evms = reqDeliver.batch.envelopes.map(_.protocolMessage).collect { case e: EncryptedViewMessage[_] => e }
+  val staticParams = sequencer1.synchronizer_parameters.static.get().toInternal.fold(e => sys.error(e), identity)
+  val cryptoClient = p.testing.crypto_api().forSynchronizer(psid, staticParams).getOrElse(sys.error("no crypto client"))
+  val snap = awaitUS(cryptoClient.awaitSnapshot(reqTs))
+  val pure = snap.pureCrypto
+  val ctx = LightTransactionViewTreeDeserializationContext(pure, EncryptedViewMessage.computeRandomnessLength(pure), staticParams.synchronizerLimits)
+  val sks = new SessionKeyStoreWithNoEviction()
+  evms.zipWithIndex.map { case (evm, i) =>
+    val r = awaitUS(EncryptedViewMessage.decryptFor(snap, sks, evm.asInstanceOf[EncryptedViewMessage[ViewType.TransactionViewType]], p.id)(
+      new LightTreeDeser(ctx, staticParams.protocolVersion)).value)
+    (i, r.left.map(_.toString).map(_.viewTrees.forgetNE))
+  }
+}
+def completionsSince(p: LocalParticipantReference, party: PartyId, n: Int, offset: Long) =
+  p.ledger_api.completions.list(party, n, offset)
+def statusLine(c: com.daml.ledger.api.v2.completion.Completion) =
+  s"commandId=${c.commandId} code=${c.status.map(_.code).getOrElse(-1)} msg=${oneLine(c.status.map(_.message).getOrElse(""), 400)}"
+// ---------------------------------------------------------------- misc helpers
+import com.daml.ledger.api.v2.transaction_filter.TransactionShape.{TRANSACTION_SHAPE_LEDGER_EFFECTS, TRANSACTION_SHAPE_ACS_DELTA}
+def secs(n: Long) = com.digitalasset.canton.config.NonNegativeDuration.ofSeconds(n)
+def createCmdT(id: Identifier, fs: (String, Value)*) = Command(Command.Command.Create(CreateCommand(Some(id), Some(rec(fs)))))
+def exCmdT(id: Identifier, cid: String, choice: String, fs: (String, Value)*) =
+  Command(Command.Command.Exercise(ExerciseCommand(Some(id), cid, choice, Some(Value(Value.Sum.Record(rec(fs)))))))
+def tryRun[A](what: String)(body: => A): Option[A] =
+  try Some(body) catch { case e: Throwable => emit("RESULT", s"$what FAILED: ${e.getClass.getSimpleName} ${oneLine(String.valueOf(e.getMessage), 500)}"); None }
+def describeEvents(tx: LapiTx): String = tx.events.map { e =>
+  e.event.created.map(c => s"created ${c.templateId.map(_.entityName).getOrElse("?")} ${short(c.contractId)} signatories=${c.signatories.map(_.takeWhile(_ != ':'))} args=${oneLine(c.createArguments.map(_.fields.map(f => f.label + "=" + f.value.map(_.sum.value.toString.takeWhile(_ != ':')).getOrElse("")).mkString(",")).getOrElse(""), 160)}")
+    .orElse(e.event.exercised.map(x => s"exercised ${x.choice} on ${x.templateId.map(_.entityName).getOrElse("?")} ${short(x.contractId)} consuming=${x.consuming} actors=${x.actingParties.map(_.takeWhile(_ != ':'))}"))
+    .orElse(e.event.archived.map(a => s"archived ${a.templateId.map(_.entityName).getOrElse("?")} ${short(a.contractId)}"))
+    .getOrElse("?")
+}.mkString(" | ")
+def txOf(p: LocalParticipantReference, party: PartyId, updateId: String, n: Int, shape: com.daml.ledger.api.v2.transaction_filter.TransactionShape) =
+  p.ledger_api.updates.transactions(Set(party), completeAfter = PositiveInt.tryCreate(n), transactionShape = shape)
+    .map(_.transaction).find(_.updateId == updateId)
+def envelopeSummary(d: Deliver[Batch[DefaultOpenEnvelope]]) =
+  d.batch.envelopes.map(e => s"${e.protocolMessage.getClass.getSimpleName}->${e.recipients.allRecipients.map(_.toString.take(30)).mkString("{", ",", "}")}").mkString("; ")
+def micros(t: com.google.protobuf.timestamp.Timestamp) = t.seconds * 1000000L + t.nanos / 1000

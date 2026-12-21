@@ -1,0 +1,10 @@
+INFO psid=model::1220803df380be0bfcce5b3625f2efe077f5bb43811561f3bf88eb90690b64a03124::38-0 pv=38 pkg=fae9fab61904946e21be0a466bdf5e42d0031fc13e669d54f4d1be0a93249417
+INFO confirmationResponseTimeout=30s mediatorReactionTimeout=30s
+RESULT online transfer view ViewPosition(""): informees = Set(alice::12200f404b48..., issuer::122079963537..., p_alice::12200f404b48...), quorums = Seq(
+RESULT online transfer view ViewPosition("", ""): informees = Set(alice::12200f404b48..., issuer::122079963537..., sally::1220cf0ec65b...), quorums = Seq(
+RESULT online transfer committed: 122080410c16efcd7f928a07f051d5520afe557278d6e19b5eb424003eae4a0c9b28
+INFO p_issuer stopped; alice now transfers 20 of 00874d33c0d9..
+RESULT transfer with issuer offline FAILED: CommandFailure Command execution failed.
+RESULT submit returned after 31s
+RESULT completion commandId=7d5af286-064c-4565-801f-6458ef7acaa1 code=10 msg=MEDIATOR_SAYS_TX_TIMED_OUT(2,0): Rejected transaction as the mediator did not receive sufficient confirmations within the expected timeframe.
+RESULT alice holdings afterwards: List(00874d33c0d9..(owner=alice, amount=90))
