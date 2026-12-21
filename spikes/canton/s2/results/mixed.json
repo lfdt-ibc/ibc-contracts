@@ -1,0 +1,241 @@
+{
+ "A": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 292,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 16,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 3,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 226,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 7
+   },
+   "first_try_ok": 0.775,
+   "lat_p50_s": 0.787,
+   "lat_p95_s": 51.355,
+   "max_attempts_one_op": 65,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 0.75,
+   "rejected_attempts": 252,
+   "rejection_rate": 0.863,
+   "wall_s": 53.23
+  },
+  "send": {
+   "attempts": 696,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 61,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 4,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 567,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 24
+   },
+   "first_try_ok": 0.525,
+   "lat_p50_s": 1.258,
+   "lat_p95_s": 58.111,
+   "max_attempts_one_op": 74,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 0.67,
+   "rejected_attempts": 656,
+   "rejection_rate": 0.943,
+   "wall_s": 59.35
+  },
+  "sequences_unique": true
+ },
+ "B16": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 40,
+   "errors": {},
+   "first_try_ok": 1.0,
+   "lat_p50_s": 0.548,
+   "lat_p95_s": 0.793,
+   "max_attempts_one_op": 1,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 8.19,
+   "rejected_attempts": 0,
+   "rejection_rate": 0.0,
+   "wall_s": 4.89
+  },
+  "send": {
+   "attempts": 59,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 1,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 5,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 13
+   },
+   "first_try_ok": 0.7,
+   "lat_p50_s": 0.661,
+   "lat_p95_s": 2.132,
+   "max_attempts_one_op": 4,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 8.7,
+   "rejected_attempts": 19,
+   "rejection_rate": 0.322,
+   "wall_s": 4.6
+  },
+  "sequences_unique": true
+ },
+ "B4": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 58,
+   "errors": {
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 4,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 14
+   },
+   "first_try_ok": 0.575,
+   "lat_p50_s": 0.68,
+   "lat_p95_s": 1.332,
+   "max_attempts_one_op": 3,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 5.45,
+   "rejected_attempts": 18,
+   "rejection_rate": 0.31,
+   "wall_s": 7.34
+  },
+  "send": {
+   "attempts": 113,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 3,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 13,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 51,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 6
+   },
+   "first_try_ok": 0.425,
+   "lat_p50_s": 1.305,
+   "lat_p95_s": 5.199,
+   "max_attempts_one_op": 10,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 4.98,
+   "rejected_attempts": 73,
+   "rejection_rate": 0.646,
+   "wall_s": 8.03
+  },
+  "sequences_unique": true
+ },
+ "C": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 180,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 6,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 12,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 122
+   },
+   "first_try_ok": 0.8,
+   "lat_p50_s": 0.671,
+   "lat_p95_s": 25.207,
+   "max_attempts_one_op": 37,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 1.54,
+   "rejected_attempts": 140,
+   "rejection_rate": 0.778,
+   "wall_s": 25.92
+  },
+  "send": {
+   "attempts": 331,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 14,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 11,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 263,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 3
+   },
+   "first_try_ok": 0.675,
+   "lat_p50_s": 0.675,
+   "lat_p95_s": 25.501,
+   "max_attempts_one_op": 37,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 1.5,
+   "rejected_attempts": 291,
+   "rejection_rate": 0.879,
+   "wall_s": 26.58
+  },
+  "sequences_unique": true
+ },
+ "D-range": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 83,
+   "errors": {
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 9,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 34
+   },
+   "first_try_ok": 0.425,
+   "lat_p50_s": 1.308,
+   "lat_p95_s": 3.211,
+   "max_attempts_one_op": 5,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 3.38,
+   "rejected_attempts": 43,
+   "rejection_rate": 0.518,
+   "wall_s": 11.83
+  },
+  "send": {
+   "attempts": 44,
+   "errors": {
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 1,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 2,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 1
+   },
+   "first_try_ok": 0.9,
+   "lat_p50_s": 0.646,
+   "lat_p95_s": 1.085,
+   "max_attempts_one_op": 2,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 13.02,
+   "rejected_attempts": 4,
+   "rejection_rate": 0.091,
+   "wall_s": 3.07
+  },
+  "sequences_unique": true
+ },
+ "D-slots": {
+  "receipts_exactly_once": true,
+  "recv": {
+   "attempts": 40,
+   "errors": {},
+   "first_try_ok": 1.0,
+   "lat_p50_s": 0.639,
+   "lat_p95_s": 0.805,
+   "max_attempts_one_op": 1,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 7.93,
+   "rejected_attempts": 0,
+   "rejection_rate": 0.0,
+   "wall_s": 5.04
+  },
+  "send": {
+   "attempts": 43,
+   "errors": {
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 2,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 1
+   },
+   "first_try_ok": 0.95,
+   "lat_p50_s": 0.512,
+   "lat_p95_s": 1.163,
+   "max_attempts_one_op": 3,
+   "ops_failed": 0,
+   "ops_ok": 40,
+   "ops_per_s": 14.45,
+   "rejected_attempts": 3,
+   "rejection_rate": 0.07,
+   "wall_s": 2.77
+  },
+  "sequences_unique": true
+ },
+ "_causes": {
+  "CONTRACT_NOT_FOUND": "Contract could not be found with id 00ec698d9b6a9a8558fad88423656a1d830f8f66301ae49ec9102e508169808021ca121220f23c173d8b737152b848469e76ff472ef5295c26d88dfe8424a4fd82e433a4ce",
+  "LOCAL_VERDICT_INACTIVE_CONTRACTS": "Rejected transaction is referring to inactive contracts ",
+  "LOCAL_VERDICT_LOCKED_CONTRACTS": "Rejected transaction is referring to locked contracts ",
+  "UNKNOWN_CONTRACT_SYNCHRONIZERS": "The following contracts have been archived: List(00ec698d9b6a9a8558fad88423656a1d830f8f66301ae49ec9102e508169808021ca121220f23c173d8b737152b848469e76ff472ef5295c26d88dfe8424a4fd82e433a4ce) on synchronizer ibc::12200a6fbf5e...."
+ }
+}

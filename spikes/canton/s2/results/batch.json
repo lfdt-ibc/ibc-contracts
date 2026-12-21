@@ -1,0 +1,8 @@
+{
+ "C/20-in-one-tx": {
+  "ops_per_s": 21.1,
+  "receipts_exactly_once": true,
+  "wall_s": 0.949
+ },
+ "_causes": {}
+}

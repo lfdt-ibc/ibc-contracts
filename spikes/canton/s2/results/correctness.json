@@ -1,0 +1,279 @@
+{
+ "A": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 244,
+   "errors": {
+    "ALREADY_RECEIVED": 30,
+    "CONTRACT_NOT_FOUND": 11,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 190,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 3
+   },
+   "final_answers": {
+    "ALREADY_RECEIVED": 30,
+    "OK": 10
+   },
+   "wall_s": 10.05
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "B16": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 70,
+   "errors": {
+    "ALREADY_RECEIVED": 30,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 30
+   },
+   "final_answers": {
+    "ALREADY_RECEIVED": 30,
+    "OK": 10
+   },
+   "wall_s": 1.3
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "B4": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 102,
+   "errors": {
+    "ALREADY_RECEIVED": 30,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 62
+   },
+   "final_answers": {
+    "ALREADY_RECEIVED": 30,
+    "OK": 10
+   },
+   "wall_s": 3.49
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "C": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 251,
+   "errors": {
+    "ALREADY_RECEIVED": 30,
+    "CONTRACT_NOT_FOUND": 5,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 202,
+    "UNKNOWN_CONTRACT_SYNCHRONIZERS": 4
+   },
+   "final_answers": {
+    "ALREADY_RECEIVED": 30,
+    "OK": 10
+   },
+   "wall_s": 7.62
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "D-range": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 167,
+   "errors": {
+    "CONTRACT_NOT_FOUND": 2,
+    "LOCAL_VERDICT_INACTIVE_CONTRACTS": 1,
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 124,
+    "NO_SLOT": 30
+   },
+   "final_answers": {
+    "NO_SLOT": 30,
+    "OK": 10
+   },
+   "wall_s": 4.77
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "D-slots": {
+  "receipts_on_ledger_exactly_once": true,
+  "recv_retry_race_4x10": {
+   "attempts": 70,
+   "errors": {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 30,
+    "NO_SLOT": 30
+   },
+   "final_answers": {
+    "NO_SLOT": 30,
+    "OK": 10
+   },
+   "wall_s": 1.52
+  },
+  "recv_retry_race_one_winner_each": true,
+  "recv_stale_race_8x": [
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   },
+   {
+    "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+    "OK": 1
+   }
+  ],
+  "recv_stale_race_one_winner_each": true,
+  "send_stale_race_8x": {
+   "LOCAL_VERDICT_LOCKED_CONTRACTS": 7,
+   "OK": 1
+  },
+  "send_stale_race_one_winner": true
+ },
+ "_causes": {
+  "ALREADY_RECEIVED": "Interpretation error: Error: User failure: UNHANDLED_EXCEPTION/DA.Exception.AssertionFailed:AssertionFailed (error category 9): ALREADY_RECEIVED",
+  "CONTRACT_NOT_FOUND": "Contract could not be found with id 00a0ba4b1262539e2333fd6dad3aea68f16cfdfa6c59ffcd73c1a5043fcf9f3771ca12122003c5d6f11da2cfb7ab35e6c9b131d5f73a54c725f8c8e8564b8a3b348f41d31b",
+  "LOCAL_VERDICT_INACTIVE_CONTRACTS": "Rejected transaction is referring to inactive contracts ",
+  "LOCAL_VERDICT_LOCKED_CONTRACTS": "Rejected transaction is referring to locked contracts ",
+  "UNKNOWN_CONTRACT_SYNCHRONIZERS": "The following contracts have been archived: List(0043ae0ec9a90b46017c0f49d4fbfe10fa22051dddc37d16059dd84c0a2780fdebca121220ba0b89c56d84451730aec37dcddf78fe4e2f8335e925f806c0c37999926028f6) on synchronizer ibc::1220b1311725...."
+ }
+}

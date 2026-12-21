@@ -1,0 +1,72 @@
+{
+ "A": [
+  {
+   "received_set_size": 0,
+   "recv_lat_s": 0.953,
+   "recv_relayer_view_bytes": 6855,
+   "send_lat_s": 0.916,
+   "send_relayer_view_bytes": 7101
+  },
+  {
+   "received_set_size": 1000,
+   "recv_lat_s": 0.962,
+   "recv_relayer_view_bytes": 23898,
+   "send_lat_s": 0.946,
+   "send_relayer_view_bytes": 24147
+  },
+  {
+   "received_set_size": 10000,
+   "recv_lat_s": 0.954,
+   "recv_relayer_view_bytes": 176937,
+   "send_lat_s": 0.981,
+   "send_relayer_view_bytes": 177186
+  },
+  {
+   "received_set_size": 50000,
+   "recv_lat_s": 1.279,
+   "recv_relayer_view_bytes": 856976,
+   "send_lat_s": 1.346,
+   "send_relayer_view_bytes": 857225
+  }
+ ],
+ "C": [
+  {
+   "received_set_size": 0,
+   "recv_lat_s": 0.961,
+   "recv_relayer_view_bytes": 3566,
+   "send_lat_s": 0.954,
+   "send_relayer_view_bytes": 1838
+  },
+  {
+   "received_set_size": 1000,
+   "recv_lat_s": 0.962,
+   "recv_relayer_view_bytes": 20605,
+   "send_lat_s": 0.946,
+   "send_relayer_view_bytes": 1838
+  },
+  {
+   "received_set_size": 10000,
+   "recv_lat_s": 0.959,
+   "recv_relayer_view_bytes": 173644,
+   "send_lat_s": 0.932,
+   "send_relayer_view_bytes": 1838
+  },
+  {
+   "received_set_size": 50000,
+   "recv_lat_s": 1.4,
+   "recv_relayer_view_bytes": 853683,
+   "send_lat_s": 0.815,
+   "send_relayer_view_bytes": 1838
+  }
+ ],
+ "D-slots": [
+  {
+   "received_set_size": 0,
+   "recv_lat_s": 0.956,
+   "recv_relayer_view_bytes": 2408,
+   "send_lat_s": 0.954,
+   "send_relayer_view_bytes": 1856
+  }
+ ],
+ "_causes": {}
+}

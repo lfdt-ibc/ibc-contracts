@@ -1,0 +1,290 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- S2 experiment: send-sequence allocation and receive dedup under Canton's
+-- "uniqueness only by consuming a contract" rule. Four approaches, same artifacts.
+module Ibc where
+
+import DA.Action (when)
+import DA.Set (Set)
+import qualified DA.Set as Set
+
+-- | Sequence layout for sharded / per-sender counters: high bits = shard or sender index.
+seqBase : Int
+seqBase = 1099511627776 -- 2^40; index must stay below 2^23 to fit a signed 64-bit Int
+
+-- ---------------------------------------------------------------------------
+-- Provable artifacts, identical in every approach
+-- ---------------------------------------------------------------------------
+
+template PacketCommitment
+  with
+    core : Party
+    relayer : Party
+    sender : Party
+    clientId : Text
+    sequence : Int
+    payload : Text
+  where
+    signatory core
+    observer relayer, sender
+
+template PacketReceipt
+  with
+    core : Party
+    relayer : Party
+    clientId : Text
+    sequence : Int
+  where
+    signatory core
+    observer relayer
+
+-- ---------------------------------------------------------------------------
+-- A. One ClientState per client, consumed by every send and every receive
+-- ---------------------------------------------------------------------------
+
+template ClientStateA
+  with
+    core : Party
+    relayer : Party
+    senders : [Party]
+    clientId : Text
+    nextSeq : Int
+    received : Set Int
+  where
+    signatory core
+    observer relayer, senders
+
+    choice A_Send : Int
+      with
+        sender : Party
+        payload : Text
+      controller sender
+      do
+        assertMsg "UNKNOWN_SENDER" (sender `elem` senders)
+        create this with nextSeq = nextSeq + 1
+        create PacketCommitment with sequence = nextSeq; ..
+        pure nextSeq
+
+    choice A_Recv : ()
+      with
+        sequence : Int
+      controller relayer
+      do
+        assertMsg "ALREADY_RECEIVED" (not (Set.member sequence received))
+        create this with received = Set.insert sequence received
+        create PacketReceipt with ..
+        pure ()
+
+    -- test helper: grow the received set to measure how its size affects a receive
+    choice A_Prefill : ContractId ClientStateA
+      with
+        from : Int
+        count : Int
+      controller core
+      do
+        create this with received = Set.union received (Set.fromList [from .. from + count - 1])
+
+-- ---------------------------------------------------------------------------
+-- B. Sharded: N send-counter shards and N receipt shards per client
+-- ---------------------------------------------------------------------------
+
+template SendShardB
+  with
+    core : Party
+    relayer : Party
+    senders : [Party]
+    clientId : Text
+    shard : Int
+    next : Int
+  where
+    signatory core
+    observer senders
+
+    choice B_Send : Int
+      with
+        sender : Party
+        payload : Text
+      controller sender
+      do
+        assertMsg "UNKNOWN_SENDER" (sender `elem` senders)
+        assertMsg "SHARD_EXHAUSTED" (next < seqBase)
+        let sequence = shard * seqBase + next
+        create this with next = next + 1
+        create PacketCommitment with ..
+        pure sequence
+
+template RecvShardB
+  with
+    core : Party
+    relayer : Party
+    clientId : Text
+    shard : Int
+    nShards : Int
+    received : Set Int
+  where
+    signatory core
+    observer relayer
+
+    choice B_Recv : ()
+      with
+        sequence : Int
+      controller relayer
+      do
+        assertMsg "WRONG_SHARD" (sequence % nShards == shard)
+        assertMsg "ALREADY_RECEIVED" (not (Set.member sequence received))
+        create this with received = Set.insert sequence received
+        create PacketReceipt with ..
+        pure ()
+
+-- ---------------------------------------------------------------------------
+-- C. Separate send state and receive state (one of each per client)
+-- ---------------------------------------------------------------------------
+
+template SendCounterC
+  with
+    core : Party
+    relayer : Party
+    senders : [Party]
+    clientId : Text
+    nextSeq : Int
+  where
+    signatory core
+    observer senders
+
+    choice C_Send : Int
+      with
+        sender : Party
+        payload : Text
+      controller sender
+      do
+        assertMsg "UNKNOWN_SENDER" (sender `elem` senders)
+        create this with nextSeq = nextSeq + 1
+        create PacketCommitment with sequence = nextSeq; ..
+        pure nextSeq
+
+template ReceiptSetC
+  with
+    core : Party
+    relayer : Party
+    clientId : Text
+    received : Set Int
+  where
+    signatory core
+    observer relayer
+
+    choice C_Recv : ()
+      with
+        sequence : Int
+      controller relayer
+      do
+        assertMsg "ALREADY_RECEIVED" (not (Set.member sequence received))
+        create this with received = Set.insert sequence received
+        create PacketReceipt with ..
+        pure ()
+
+    -- relayer-side batching: many receipts, one consumption of the set
+    choice C_RecvBatch : ()
+      with
+        sequences : [Int]
+      controller relayer
+      do
+        assertMsg "ALREADY_RECEIVED" (all (\s -> not (Set.member s received)) sequences)
+        assertMsg "DUPLICATE_IN_BATCH" (Set.size (Set.fromList sequences) == length sequences)
+        create this with received = Set.union received (Set.fromList sequences)
+        _ <- forA sequences (\sequence -> create PacketReceipt with ..)
+        pure ()
+
+    choice C_Prefill : ContractId ReceiptSetC
+      with
+        from : Int
+        count : Int
+      controller core
+      do
+        create this with received = Set.union received (Set.fromList [from .. from + count - 1])
+
+-- ---------------------------------------------------------------------------
+-- D. Per-sender counters for sends; consumed "slot" ranges for receives
+-- ---------------------------------------------------------------------------
+
+-- | Hands out sender indexes. Consumed once per new sender, never by a send.
+template SenderRegistryD
+  with
+    core : Party
+    relayer : Party
+    clientId : Text
+    nextIdx : Int
+  where
+    signatory core
+
+    choice D_Register : ContractId SenderRegistryD
+      with
+        newSenders : [Party]
+      controller core
+      do
+        _ <- forA (zip [nextIdx .. nextIdx + length newSenders - 1] newSenders) (\(i, sender) ->
+          create SenderCounterD with senderIdx = i; next = 1; ..)
+        create this with nextIdx = nextIdx + length newSenders
+
+template SenderCounterD
+  with
+    core : Party
+    relayer : Party
+    sender : Party
+    clientId : Text
+    senderIdx : Int
+    next : Int
+  where
+    signatory core
+    observer sender
+
+    choice D_Send : Int
+      with
+        payload : Text
+      controller sender
+      do
+        assertMsg "COUNTER_EXHAUSTED" (next < seqBase)
+        let sequence = senderIdx * seqBase + next
+        create this with next = next + 1
+        create PacketCommitment with ..
+        pure sequence
+
+-- | The set of sequences NOT yet received, as disjoint inclusive ranges.
+-- Receiving a sequence consumes the range holding it, so a second receive of the
+-- same sequence has nothing left to consume.
+template RecvRangeD
+  with
+    core : Party
+    relayer : Party
+    clientId : Text
+    lo : Int
+    hi : Int
+  where
+    signatory core
+    observer relayer
+    ensure lo <= hi
+
+    choice D_Recv : ()
+      with
+        sequence : Int
+      controller relayer
+      do
+        assertMsg "OUT_OF_RANGE" (lo <= sequence && sequence <= hi)
+        when (lo < sequence) do
+          _ <- create this with hi = sequence - 1
+          pure ()
+        when (sequence < hi) do
+          _ <- create this with lo = sequence + 1
+          pure ()
+        create PacketReceipt with ..
+        pure ()
+
+    -- Cut [lo .. upTo] into single-sequence slots so parallel receives of different
+    -- sequences consume different contracts. Housekeeping, not needed for safety.
+    choice D_Presplit : ()
+      with
+        upTo : Int
+      controller relayer
+      do
+        assertMsg "BAD_SPLIT" (lo <= upTo && upTo < hi && upTo - lo < 500)
+        _ <- forA [lo .. upTo] (\s -> create this with lo = s; hi = s)
+        create this with lo = upTo + 1
+        pure ()

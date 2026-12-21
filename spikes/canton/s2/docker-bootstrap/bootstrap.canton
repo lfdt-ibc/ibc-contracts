@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+import java.nio.file.{Files, Paths}
+val t0 = System.currentTimeMillis()
+nodes.local.start()
+val syncId = bootstrap.synchronizer(
+  synchronizerName = "ibc",
+  sequencers = Seq(sequencer1),
+  mediators = Seq(mediator1, mediator2),
+  synchronizerOwners = Seq(sequencer1),
+  synchronizerThreshold = PositiveInt.one,
+  mediatorThreshold = PositiveInt.two,
+)
+participant1.synchronizers.connect_local(sequencer1, alias = "ibc")
+participant2.synchronizers.connect_local(sequencer1, alias = "ibc")
+utils.retry_until_true { participant1.synchronizers.active("ibc") && participant2.synchronizers.active("ibc") }
+val dar = "/dars/CantonExamples.dar"
+val pkg1 = participant1.dars.upload(dar)
+val pkg2 = participant2.dars.upload(dar)
+val ibcCore = participant1.parties.enable("ibc-core")
+val issuer = participant1.parties.enable("ift-issuer")
+val relayer = participant2.parties.enable("relayer")
+participant1.health.ping(participant2)
+val medKeys = Seq(mediator1, mediator2).map(m => m.keys.secret.list().map(k => k.publicKey.toString).mkString(" | "))
+val medState = sequencer1.topology.mediators.list(syncId).map(_.item.toString).mkString(" | ")
+def q(s: String) = "\"" + s.replace("\"", "'") + "\""
+val json = s"""{
+  "synchronizerId": ${q(syncId.toString)},
+  "synchronizerIdProto": ${q(syncId.toProtoPrimitive)},
+  "darMainPackageId": ${q(pkg1)},
+  "parties": {"ibcCore": ${q(ibcCore.toProtoPrimitive)}, "iftIssuer": ${q(issuer.toProtoPrimitive)}, "relayer": ${q(relayer.toProtoPrimitive)}},
+  "participants": {"p1": ${q(participant1.id.toProtoPrimitive)}, "p2": ${q(participant2.id.toProtoPrimitive)}},
+  "mediatorKeys": [${medKeys.map(q).mkString(",")}],
+  "mediatorState": ${q(medState)},
+  "bootstrapMs": ${System.currentTimeMillis() - t0}
+}"""
+Files.write(Paths.get("/out/topology.json.tmp"), json.getBytes("UTF-8"))
+Files.move(Paths.get("/out/topology.json.tmp"), Paths.get("/out/topology.json"))

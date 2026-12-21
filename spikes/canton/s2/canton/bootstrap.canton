@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+import java.nio.file.{Files, Paths}
+nodes.local.start()
+val syncId = bootstrap.synchronizer(
+  synchronizerName = "ibc",
+  sequencers = Seq(sequencer1),
+  mediators = Seq(mediator1, mediator2),
+  synchronizerOwners = Seq(sequencer1),
+  synchronizerThreshold = PositiveInt.one,
+  mediatorThreshold = PositiveInt.two,
+)
+participant1.synchronizers.connect_local(sequencer1, alias = "ibc")
+participant2.synchronizers.connect_local(sequencer1, alias = "ibc")
+utils.retry_until_true { participant1.synchronizers.active("ibc") && participant2.synchronizers.active("ibc") }
+val dar = "/dars/s2-ibc-1.0.0.dar"
+participant1.dars.upload(dar)
+participant2.dars.upload(dar)
+// P1 hosts the IBC core party and the sending apps; P2 hosts the relayer.
+val core = participant1.parties.enable("ibc-core")
+val senders = (1 to 20).map(i => participant1.parties.enable(s"sender$i"))
+val relayer = participant2.parties.enable("relayer")
+participant1.health.ping(participant2)
+def q(s: String) = "\"" + s + "\""
+val json = s"""{
+  "synchronizerId": ${q(syncId.toProtoPrimitive)},
+  "core": ${q(core.toProtoPrimitive)},
+  "relayer": ${q(relayer.toProtoPrimitive)},
+  "senders": [${senders.map(p => q(p.toProtoPrimitive)).mkString(", ")}]
+}"""
+Files.write(Paths.get("/out/topology.json.tmp"), json.getBytes("UTF-8"))
+Files.move(Paths.get("/out/topology.json.tmp"), Paths.get("/out/topology.json"))

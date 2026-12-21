@@ -1,0 +1,100 @@
+{
+ "A": {
+  "recv": {
+   "events": [
+    "Exercised ClientStateA.A_Recv",
+    "Created ClientStateA",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 6831
+  },
+  "send": {
+   "events": [
+    "Exercised ClientStateA.A_Send",
+    "Created ClientStateA",
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 7075
+  }
+ },
+ "B16": {
+  "recv": {
+   "events": [
+    "Exercised RecvShardB.B_Recv",
+    "Created RecvShardB",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 3571
+  },
+  "send": {
+   "events": [
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 1855
+  }
+ },
+ "B4": {
+  "recv": {
+   "events": [
+    "Exercised RecvShardB.B_Recv",
+    "Created RecvShardB",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 3568
+  },
+  "send": {
+   "events": [
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 1853
+  }
+ },
+ "C": {
+  "recv": {
+   "events": [
+    "Exercised ReceiptSetC.C_Recv",
+    "Created ReceiptSetC",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 3538
+  },
+  "send": {
+   "events": [
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 1840
+  }
+ },
+ "D-range": {
+  "recv": {
+   "events": [
+    "Exercised RecvRangeD.D_Recv",
+    "Created RecvRangeD",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 3554
+  },
+  "send": {
+   "events": [
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 1858
+  }
+ },
+ "D-slots": {
+  "recv": {
+   "events": [
+    "Exercised RecvRangeD.D_Recv",
+    "Created PacketReceipt"
+   ],
+   "json_bytes": 2407
+  },
+  "send": {
+   "events": [
+    "Created PacketCommitment"
+   ],
+   "json_bytes": 1858
+  }
+ },
+ "_causes": {}
+}
