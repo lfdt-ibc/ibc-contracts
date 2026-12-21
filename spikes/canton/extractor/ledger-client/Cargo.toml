@@ -1,0 +1,21 @@
+[package]
+name = "u3-ledger-client"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Standalone: keeps cargo from treating this spike as a member of the repository workspace.
+[workspace]
+
+# Same major versions as the ibc-contracts workspace (tonic 0.13, prost 0.13, reqwest 0.12).
+[dependencies]
+anyhow = "1.0"
+prost = "0.13"
+prost-types = "0.13"
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tonic = "0.13"
+
+[build-dependencies]
+tonic-build = "0.13"

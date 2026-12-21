@@ -1,0 +1,48 @@
+// Bootstraps the local network and starts the proof extractor in this same JVM.
+// Works as `canton daemon --no-tty -c canton.conf --bootstrap bootstrap.canton` and in the
+// interactive console. Paths and ports come from -D system properties (see run.sh).
+nodes.local.start()
+bootstrap.synchronizer_local()
+participant1.synchronizers.connect_local(sequencer1, alias = "da")
+participant2.synchronizers.connect_local(sequencer1, alias = "da")
+utils.retry_until_true {
+  participant1.synchronizers.active("da") && participant2.synchronizers.active("da")
+}
+
+val darPath = sys.props.getOrElse("u3.dar", "dars/CantonExamples.dar")
+val packageId = participant1.dars.upload(darPath)
+participant2.dars.upload(darPath)
+
+val alice = participant1.parties.enable("alice")
+val relayer = participant2.parties.enable("relayer")
+// alice's participant must know the relayer party before it can name it as an observer
+utils.retry_until_true(participant1.parties.list(filterParty = "relayer").nonEmpty)
+
+val psid = participant2.synchronizers.list_connected().head.physicalSynchronizerId
+
+val topologyJson = s"""{
+  "physicalSynchronizerId": "${psid.toProtoPrimitive}",
+  "synchronizerId": "${psid.logical.toProtoPrimitive}",
+  "alice": "${alice.toProtoPrimitive}",
+  "relayer": "${relayer.toProtoPrimitive}",
+  "darMainPackageId": "$packageId"
+}
+"""
+val outDir = java.nio.file.Paths.get(sys.props.getOrElse("u3.out", "out"))
+java.nio.file.Files.createDirectories(outDir)
+java.nio.file.Files.writeString(outDir.resolve("topology.json"), topologyJson)
+
+// Compile and load the extractor class, then (after the stage separator) start it.
+interp.load.module(os.Path(sys.props.getOrElse("u3.extractor", "extractor.canton"), os.pwd))
+
+@
+
+val u3Extractor = new U3Extractor(
+  participant2,
+  psid,
+  consoleEnvironment.environment.executionContext,
+).start(
+  sys.props.getOrElse("u3.extractor.host", "127.0.0.1"),
+  sys.props.getOrElse("u3.extractor.port", "15080").toInt,
+)
+println("U3 extractor listening on " + u3Extractor.getAddress)

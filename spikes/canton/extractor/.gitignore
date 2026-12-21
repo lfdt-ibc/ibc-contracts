@@ -1,0 +1,5 @@
+canton-release/
+target/
+local/log/
+local/out/
+local/*.out

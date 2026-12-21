@@ -1,0 +1,344 @@
+// U3 proof extractor (route A). Runs INSIDE the relayer participant's JVM as a Canton bootstrap /
+// console script, because testing.sequencer_messages and testing.crypto_api only exist on a local
+// participant reference.
+//
+//   GET /proof?updateId=<hex>&contractId=<hex>[&recordTime=<ISO-8601>]
+//   GET /health
+//
+// All logic lives in a named class that receives everything through its constructor. Top-level
+// Ammonite lambdas called back from Canton's threads deadlock on the script wrapper's initialisation.
+
+import com.digitalasset.canton.config.RequireTypes.PositiveInt
+import com.digitalasset.canton.console.LocalParticipantReference
+import com.digitalasset.canton.crypto.{HashPurpose, SigningKeyUsage, SynchronizerSnapshotSyncCryptoApi}
+import com.digitalasset.canton.data.{
+  CantonTimestamp,
+  LightTransactionViewTree,
+  LightTransactionViewTreeDeserializationContext,
+  MerkleTree,
+  ViewType,
+}
+import com.digitalasset.canton.data.ViewType.TransactionViewType
+import com.digitalasset.canton.protocol.messages.{
+  ConfirmationResultMessage,
+  DefaultOpenEnvelope,
+  EncryptedViewMessage,
+  ProtocolMessage,
+  RootHashMessage,
+  SignedProtocolMessage,
+}
+import com.digitalasset.canton.sequencing.protocol.{Batch, Deliver}
+import com.digitalasset.canton.serialization.DefaultDeserializationError
+import com.digitalasset.canton.store.SessionKeyStoreWithNoEviction
+import com.digitalasset.canton.topology.{Member, PhysicalSynchronizerId}
+import com.digitalasset.canton.tracing.TraceContext
+import com.google.protobuf.ByteString
+import com.sun.net.httpserver.{HttpExchange, HttpHandler, HttpServer}
+import java.net.{InetSocketAddress, URLDecoder}
+import java.time.Instant
+import java.util.concurrent.Executors
+import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext}
+
+final class U3Extractor(
+    participant: LocalParticipantReference,
+    psid: PhysicalSynchronizerId,
+    ec: ExecutionContext,
+) {
+  private implicit val executionContext: ExecutionContext = ec
+  private implicit val traceContext: TraceContext = TraceContext.empty
+
+  /** How long after the request we look for the mediator's result. */
+  private val resultWindowSeconds = 120L
+  private val scanLimit = PositiveInt.tryCreate(1000000)
+
+  private def hex(b: ByteString): String = b.toByteArray.map("%02x".format(_)).mkString
+  private def q(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+  final class NotFound(msg: String) extends RuntimeException(msg)
+
+  private final case class Step(index: Int, children: Seq[ByteString])
+
+  /** Path from `node` down to the subtree whose root hash is `target`: at each inner node the
+    * hashes of all its children and which child the path follows.
+    */
+  private def pathTo(node: MerkleTree[?], target: ByteString): Option[List[Step]] =
+    if (node.rootHash.getCryptographicEvidence == target) Some(Nil)
+    else {
+      val subs = node.subtrees
+      val hashes = subs.map(_.rootHash.getCryptographicEvidence)
+      subs.iterator.zipWithIndex
+        .map { case (s, i) => pathTo(s, target).map(rest => Step(i, hashes) :: rest) }
+        .collectFirst { case Some(p) => p }
+    }
+
+  /** Threshold and signing keys of the mediator groups in a topology snapshot. This is what a
+    * light client has to trust; the proof itself only carries key fingerprints.
+    */
+  private def mediatorGroupsJson(snapshot: SynchronizerSnapshotSyncCryptoApi): String = {
+    val groups = Await.result(
+      snapshot.ipsSnapshot.mediatorGroups().failOnShutdownToAbortException("u3 mediator groups"),
+      30.seconds,
+    )
+    groups
+      .map { g =>
+        val members: Seq[Member] = g.active.forgetNE
+        val keys = Await.result(
+          snapshot.ipsSnapshot
+            .signingKeys(members, SigningKeyUsage.ProtocolOnly)
+            .failOnShutdownToAbortException("u3 mediator keys"),
+          30.seconds,
+        )
+        val keysJson = members
+          .flatMap(m => keys.getOrElse(m, Seq.empty).map(k => (m, k)))
+          .map { case (m, k) =>
+            val p = k.toProtoV30.fold(err => throw new IllegalStateException(err), identity)
+            s"""{"mediator":${q(m.toProtoPrimitive)},"fingerprint":${q(k.id.unwrap)},"keySpec":${q(
+                p.keySpec.name
+              )},"format":${q(p.format.name)},"publicKey":${q(hex(p.publicKey))}}"""
+          }
+          .mkString("[", ",", "]")
+        s"""{"index":${g.index.unwrap},"threshold":${g.threshold.value},"keys":$keysJson}"""
+      }
+      .mkString("[", ",", "]")
+  }
+
+  private def cryptoClient = {
+    val state = participant.testing.state_inspection.syncPersistentStateManager
+      .get(psid)
+      .getOrElse(throw new NotFound(s"participant is not connected to $psid"))
+    (state, participant.testing.crypto_api().tryForSynchronizer(psid, state.staticSynchronizerParameters))
+  }
+
+  /** Mediator groups as of now, for creating or updating the light client. */
+  def mediators(): String = {
+    val snapshot = Await.result(
+      cryptoClient._2.currentSnapshotApproximation.failOnShutdownToAbortException("u3 snapshot"),
+      30.seconds,
+    )
+    s"""{"physicalSynchronizerId":${q(psid.toProtoPrimitive)},"asOf":${q(
+        snapshot.ipsSnapshot.timestamp.toInstant.toString
+      )},"mediatorGroups":${mediatorGroupsJson(snapshot)}}
+"""
+  }
+
+  /** Sequencing time and protocol messages of every Deliver this participant stored in the range. */
+  private def deliveries(
+      from: Option[Instant],
+      to: Option[Instant],
+  ): Seq[(CantonTimestamp, Seq[ProtocolMessage])] =
+    participant.testing.sequencer_messages(psid, from, to, scanLimit).flatMap { ev =>
+      ev.underlying.toList.flatMap { signed =>
+        signed.content match {
+          case d: Deliver[Batch[DefaultOpenEnvelope]] @unchecked =>
+            List((d.timestamp, d.batch.envelopes.map(_.protocolMessage)))
+          case _ => Nil
+        }
+      }
+    }
+
+  def proof(updateId: String, contractId: String, recordTime: Option[Instant]): String = {
+    val t0 = System.nanoTime()
+
+    // 1. The confirmation request: the Deliver whose RootHashMessage carries the update id.
+    val candidates = deliveries(recordTime, recordTime).flatMap { case (ts, msgs) =>
+      msgs
+        .collectFirst {
+          case rhm: RootHashMessage[?] if rhm.rootHash.unwrap.toHexString == updateId => rhm
+        }
+        .map(rhm => (ts, rhm, msgs.collect { case evm: EncryptedViewMessage[?] => evm }))
+        .toList
+    }
+    val (requestTs, rootHashMessage, encryptedViews) = candidates.headOption match {
+      case Some(found) => found
+      case None =>
+        throw new NotFound(
+          s"no confirmation request with root hash $updateId in the sequenced event store"
+        )
+    }
+
+    // 2. The mediator's signed result for that request.
+    val result = deliveries(
+      Some(requestTs.toInstant),
+      Some(requestTs.plusSeconds(resultWindowSeconds).toInstant),
+    ).flatMap(_._2)
+      .collectFirst {
+        case spm: SignedProtocolMessage[?]
+            if (spm.message match {
+              case crm: ConfirmationResultMessage => crm.requestId.unwrap == requestTs
+              case _ => false
+            }) =>
+          spm
+      }
+      .getOrElse(throw new NotFound(s"no confirmation result for request $requestTs yet"))
+    val crm = result.message.asInstanceOf[ConfirmationResultMessage]
+    val t1 = System.nanoTime()
+
+    // 3. Decrypt the views addressed to this participant.
+    val (state, client) = cryptoClient
+    val staticParams = state.staticSynchronizerParameters
+    val pv = psid.protocolVersion
+    val snapshot = Await.result(
+      client.awaitSnapshot(requestTs).failOnShutdownToAbortException("u3 snapshot"),
+      30.seconds,
+    )
+    val pureCrypto = client.pureCrypto
+    val sessionKeyStore = new SessionKeyStoreWithNoEviction()
+    val context = LightTransactionViewTreeDeserializationContext(
+      pureCrypto,
+      EncryptedViewMessage.computeRandomnessLength(pureCrypto),
+      staticParams.synchronizerLimits,
+    )
+    val trees: Seq[LightTransactionViewTree] = encryptedViews
+      .filter(_.viewType == ViewType.TransactionViewType)
+      .flatMap { evm =>
+        val decrypted = Await.result(
+          EncryptedViewMessage
+            .decryptFor[TransactionViewType](
+              snapshot,
+              sessionKeyStore,
+              evm.asInstanceOf[EncryptedViewMessage[TransactionViewType]],
+              participant.id,
+            )(bytes =>
+              LightTransactionViewTree
+                .fromByteString(context, pv)(bytes)
+                .left
+                .map(err => DefaultDeserializationError(err.message))
+            )
+            .value
+            .failOnShutdownToAbortException("u3 decrypt"),
+          30.seconds,
+        )
+        // Views encrypted for other participants only fail to decrypt here; skip them.
+        decrypted.toOption.toList.flatMap(_.viewTrees.forgetNE)
+      }
+    val t2 = System.nanoTime()
+
+    // 4. The view that creates the contract, and its Merkle path to the transaction root hash.
+    val tree = trees
+      .find(
+        _.view.viewParticipantData.unwrap.toOption
+          .exists(_.createdCore.exists(_.contract.contractId.coid == contractId))
+      )
+      .getOrElse(
+        throw new NotFound(
+          s"update $updateId has no view visible to ${participant.id} that creates contract $contractId " +
+            s"(decrypted ${trees.size} of ${encryptedViews.size} views)"
+        )
+      )
+    val view = tree.view
+    val leaf = view.viewParticipantData.tryUnwrap
+    val vcd = view.viewCommonData.tryUnwrap
+    val common = tree.tree.commonMetadata.tryUnwrap
+    val gen = tree.tree
+    val path = pathTo(gen, leaf.rootHash.getCryptographicEvidence).getOrElse(
+      throw new IllegalStateException("leaf is not reachable from the transaction root")
+    )
+    require(gen.rootHash == crm.rootHash, "decrypted tree root differs from the root hash the mediator signed")
+    require(gen.rootHash == rootHashMessage.rootHash, "decrypted tree root differs from the root hash message")
+
+    // 5. Canton's own check of the mediator signatures, at the request's topology snapshot.
+    val signedBytes = result.typedMessage.getCryptographicEvidence
+    val signatureCheck = Await.result(
+      result
+        .verifyMediatorSignatures(snapshot, common.mediator.group)
+        .value
+        .failOnShutdownToAbortException("u3 verify"),
+      30.seconds,
+    )
+    val signedHash = pureCrypto.digest(HashPurpose.SignedProtocolMessageSignature, signedBytes)
+    val t3 = System.nanoTime()
+    def ms(a: Long, b: Long): String = f"${(b - a) / 1e6}%.2f"
+
+    val signaturesJson = result.signatures.forgetNE
+      .map { s =>
+        val p = s.toProtoV30
+        s"""{"signedBy":${q(s.authorizingLongTermKey.unwrap)},"format":${q(p.format.name)},"algorithm":${q(
+            p.signingAlgorithmSpec.name
+          )},"signature":${q(hex(p.signature))}}"""
+      }
+      .mkString("[", ",", "]")
+    val pathJson = path
+      .map(s => s"""{"index":${s.index},"children":${s.children.map(c => q(hex(c))).mkString("[", ",", "]")}}""")
+      .mkString("[", ",", "]")
+    def leafJson(purpose: HashPurpose, salt: ByteString, bytes: ByteString, hash: ByteString): String =
+      s"""{"hashPurpose":${purpose.id},"salt":${q(hex(salt))},"bytes":${q(hex(bytes))},"hash":${q(hex(hash))}}"""
+
+    s"""{
+  "updateId": ${q(updateId)},
+  "contractId": ${q(contractId)},
+  "physicalSynchronizerId": ${q(psid.toProtoPrimitive)},
+  "protocolVersion": ${q(pv.toString)},
+  "requestId": ${q(requestTs.toInstant.toString)},
+  "rootHash": ${q(hex(gen.rootHash.getCryptographicEvidence))},
+  "verdict": {
+    "kind": ${q(crm.verdict.getClass.getSimpleName)},
+    "mediatorGroup": ${common.mediator.group.unwrap},
+    "signedContent": ${q(hex(signedBytes))},
+    "signedContentHashPurpose": ${HashPurpose.SignedProtocolMessageSignature.id},
+    "signedHash": ${q(hex(signedHash.getCryptographicEvidence))},
+    "signatures": $signaturesJson,
+    "verifiedByParticipant": ${q(signatureCheck.fold(_.toString, _ => "ok"))},
+    "mediatorGroupsAtRequest": ${mediatorGroupsJson(snapshot)}
+  },
+  "viewPosition": ${q(tree.viewPosition.toString)},
+  "leaf": ${leafJson(leaf.hashPurpose, leaf.salt.forHashing, leaf.getCryptographicEvidence, leaf.rootHash.getCryptographicEvidence)},
+  "viewCommonData": ${leafJson(vcd.hashPurpose, vcd.salt.forHashing, vcd.getCryptographicEvidence, vcd.rootHash.getCryptographicEvidence)},
+  "commonMetadata": ${leafJson(common.hashPurpose, common.salt.forHashing, common.getCryptographicEvidence, common.rootHash.getCryptographicEvidence)},
+  "innerNodeHashPurpose": ${HashPurpose.MerkleTreeInnerNode.id},
+  "merklePath": $pathJson,
+  "timingMs": {"findEvents": ${ms(t0, t1)}, "decrypt": ${ms(t1, t2)}, "pathAndVerify": ${ms(t2, t3)}, "total": ${ms(t0, t3)}}
+}
+"""
+  }
+
+  private def respond(ex: HttpExchange, code: Int, body: String): Unit = {
+    val bytes = body.getBytes("UTF-8")
+    ex.getResponseHeaders.add("content-type", "application/json")
+    ex.sendResponseHeaders(code, bytes.length.toLong)
+    ex.getResponseBody.write(bytes)
+    ex.close()
+  }
+
+  private final class ProofHandler extends HttpHandler {
+    override def handle(ex: HttpExchange): Unit =
+      try {
+        val params = Option(ex.getRequestURI.getRawQuery).toList
+          .flatMap(_.split('&').toList)
+          .flatMap(_.split("=", 2) match {
+            case Array(k, v) => List(k -> URLDecoder.decode(v, "UTF-8"))
+            case _ => Nil
+          })
+          .toMap
+        (params.get("updateId"), params.get("contractId")) match {
+          case (Some(u), Some(c)) =>
+            respond(ex, 200, proof(u, c, params.get("recordTime").map(Instant.parse(_))))
+          case _ => respond(ex, 400, s"""{"error":"updateId and contractId are required"}""")
+        }
+      } catch {
+        case e: NotFound => respond(ex, 404, s"""{"error":${q(e.getMessage)}}""")
+        case e: Throwable => respond(ex, 500, s"""{"error":${q(String.valueOf(e))}}""")
+      }
+  }
+
+  private final class MediatorsHandler extends HttpHandler {
+    override def handle(ex: HttpExchange): Unit =
+      try respond(ex, 200, mediators())
+      catch { case e: Throwable => respond(ex, 500, s"""{"error":${q(String.valueOf(e))}}""") }
+  }
+
+  private final class HealthHandler extends HttpHandler {
+    override def handle(ex: HttpExchange): Unit =
+      respond(ex, 200, s"""{"participant":${q(participant.id.toProtoPrimitive)},"psid":${q(psid.toProtoPrimitive)}}""")
+  }
+
+  def start(host: String, port: Int): HttpServer = {
+    val server = HttpServer.create(new InetSocketAddress(host, port), 0)
+    server.createContext("/proof", new ProofHandler)
+    server.createContext("/mediators", new MediatorsHandler)
+    server.createContext("/health", new HealthHandler)
+    server.setExecutor(Executors.newFixedThreadPool(4))
+    server.start()
+    server
+  }
+}
