@@ -1,0 +1,181 @@
+# ADR: ERC-7786 Gateway Adapter in Solidity
+
+**Status**: Proposed
+**Date**: 2026-12-22
+
+## Context
+
+[ERC-7786](https://eips.ethereum.org/EIPS/eip-7786) is a standard interface for crosschain messaging. A source gateway exposes `sendMessage(recipient, payload, attributes)`, and on the destination chain the gateway calls `receiveMessage(receiveId, sender, payload)` on the recipient. Senders and recipients are [ERC-7930](https://eips.ethereum.org/EIPS/eip-7930) interoperable addresses, which name both the chain and the account. Attributes are optional, gateway-specific parameters, and a gateway must reject the ones it does not support.
+
+OpenZeppelin Contracts builds on ERC-7786: `ERC7786Recipient`, `CrosschainLinked`, the crosschain tokens (`ERC20Crosschain`, `ERC721Crosschain`, `ERC1155Crosschain`), the bridges (`BridgeERC20`, `BridgeERC721`, `BridgeERC1155`) and `CrosschainRemoteExecutor`. OpenZeppelin Community Contracts provides gateway adapters for Axelar and Wormhole. An application written against ERC-7786 changes its transport by linking to a different gateway, without changing its code.
+
+This ADR proposes an ERC-7786 gateway adapter for IBC-Solidity, so that these applications can send messages over IBC v2, and reference token contracts with pausing and rate limits on top of it. It tracks [lfdt-ibc/ibc#1715](https://github.com/lfdt-ibc/ibc/issues/1715).
+
+Both ends of a route run IBC-Solidity on an EVM chain. Cosmos SDK chains without an EVM and Solana are out of scope: ERC-7930 has no chain type for Cosmos chains yet, and their ICS27-GMP implementations do not execute EVM calls.
+
+Three terms are used throughout:
+
+- **Adapter**: the ERC-7786 gateway on each chain. It is a regular contract that sends and receives through ICS27-GMP.
+- **Route**: what the adapter trusts for a remote chain: the remote adapter's address and the local client ID that tracks the remote chain.
+- **Message**: what an adapter sends to its remote adapter in a GMP call: a nonce, the sender, the recipient and the payload.
+
+## Summary
+
+|  **Category**   |          **Option**           |                                                      **Meaning**                                                      | **Decision** |                                                            **Reason**                                                            |
+|:---------------:|:-----------------------------:|:---------------------------------------------------------------------------------------------------------------------:|:------------:|:--------------------------------------------------------------------------------------------------------------------------------:|
+|  **Transport**  |          ICS27-GMP            |                       The adapter calls the remote adapter through ICS27-GMP, like IFT does.                         |      ✅       |                    No new IBC application, no router or relayer change. Costs about 100k to 140k more gas per message.                    |
+|  **Transport**  |      Dedicated IBC App        |                         The adapter is registered on the router as an application of its own.                         |      ❌       |      Cheaper, but adds a port to register, relay and audit. It can be adopted later without changing the ERC-7786 interface.      |
+|    **Trust**    |     One Route per Chain       |                  The adapter's admin registers one remote adapter and one local client per remote chain.                  |      ✅       |                                  A single place to register clients. Applications trust the adapter.                                   |
+|    **Trust**    |    Client Chosen by Sender    |                                 Senders pick the client of each message with an attribute.                                 |      ❌       |                 Recipients would have to check which client delivered each message. Easy to get wrong.                  |
+|    **Trust**    |  Client Registered by Apps   |                                Applications register a client next to their gateway link.                                |      ❌       |      Several registrations that must agree. To trust another client, an application links to another adapter instead.       |
+| **Addressing**  |        ERC-7930 eip155        |                                     Chains are named by their ERC-7930 eip155 chain ID.                                     |      ✅       |                               What OpenZeppelin's crosschain contracts parse and compare.                                |
+| **Addressing**  |      Destination Check        |                     A message carries its destination chain, and other chains reject it.                     |      ✅       |                                  Guards against a route that points to the wrong client.                                   |
+|  **Delivery**   |            Retries            |                    A message whose recipient fails is stored, and anyone can execute it again.                     |      ✅       |                 Eventual delivery, as ERC-7786 requires. `ERC7786Recipient` treats a revert as retryable.                  |
+|  **Delivery**   |            Resend             |           A message that timed out or got an error acknowledgement is stored, and anyone can send it again.           |      ✅       |                         IBC proves the first packet did not execute, so the message is not lost.                         |
+|  **Delivery**   |            Refunds            |                       Undelivered messages are given back to the sender's application.                        |      ❌       |                  Needs application support and is not part of ERC-7786. Deferred to a separate ADR.                   |
+|  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference contracts do not need it. Events only.                     |
+|   **Replay**    |      Message Replay Check     |               The adapter records every message it accepts and rejects the same message a second time.               |      ✅       |   Resending creates a new packet for the same message. Packet receipts alone do not stop it from being delivered twice.   |
+| **Attributes**  |        IBC Timeout            |                     `ibcTimeout(uint64)` sets the packet timeout. Defaults to 1 hour.                     |      ✅       |                                The only parameter of an IBC packet that a sender may want to set.                                 |
+| **Attributes**  |  `deliverBefore` (ERC-7985)   |                             A deadline after which the message must never be delivered.                             |      ❌       |                               Incompatible with resending. To be revisited together with refunds.                               |
+|    **Value**    |         Native Value          |                                        `sendMessage` accepts native value.                                        |      ❌       |                     ICS27-GMP cannot carry value. Relaying fees are left to integrators.                      |
+| **Governance**  |         Upgradeable           |                                       The adapter is a UUPS proxy with ERC-7201 storage.                                       |      ✅       |   Its address is its identity for remote adapters and applications. Adds no trust: the route admin is already trusted.    |
+| **Governance**  |        Access Managed         |                                  Admin functions are `restricted` by an AccessManager.                                  |      ✅       |                        Repository convention. Ownable variants can follow if adopters ask.                         |
+|    **Pause**    |        Adapter Pause          |                              The adapter can be paused, as in the pausability ADR.                              |      ✅       |       Halts ERC-7786 over IBC without halting every IFT, which a GMP pause would do.        |
+|   **Tokens**    |      Reference Tokens         |             Ready-to-deploy ERC-20, ERC-721 and ERC-1155 tokens and bridges, pausable and rate limited.             |      ✅       |                   Adopters get a token on IBC without writing code. They work with any ERC-7786 gateway.                    |
+| **Rate Limits** |         IFT Policy            |      Refilling bucket, static capacity, inbound and outbound, no rewinding, mandatory, as in the IFT rate limit ADR.      |      ✅       |                             Same policy for both kinds of IBC token.                              |
+| **Rate Limits** |      Per Token and Chain      |                   Each token has a limit, and each chain it is linked to has another. A transfer must fit both.                   |      ✅       |   Bounds the total like IFT, and lets operators give less trusted chains a lower limit.   |
+| **Rate Limits** |   Inbound Over the Limit      |                   An inbound transfer over the limit is stored in the adapter until it is retried.                   |      ✅       |                     Follows from retries. Nothing is refunded, so refunds need no rate limit rule.                      |
+
+## Decisions
+
+### Transport
+
+**Decision: send through ICS27-GMP.** The adapter calls `ICS27GMP.sendCall` with the route's client, the remote adapter as the receiver, an empty salt, and a call to the remote adapter's `deliverMessage` as the payload. On the destination chain, ICS27-GMP executes that call from the GMP account of the source adapter. The receiving adapter authenticates the caller with `ICS27GMP.getAccountIdentifier`, which returns the client, sender and salt the account was derived from. IFT works the same way.
+
+The alternative is to register the adapter on the router as an IBC application. It avoids the GMP encoding and the account call, but needs a port of its own, relayer support for it, and more IBC code to audit. ICS27-GMP is already relayed and audited.
+
+The cost was measured on a prototype, between two chains of the test harness. Sending costs about 38k more gas (+23%). A whole message, from send to acknowledgement, costs about 101k to 140k more gas (+12% to +23%), depending on whether packets are relayed one by one or in batches. The first message from each remote adapter also deploys its GMP account, about 294k gas, paid by the relayer. If the overhead turns out to matter, only the transport changes: the ERC-7786 interface, the attributes and the token contracts stay the same.
+
+### Routes and Trust
+
+**Decision: one route per remote chain, registered in the adapter.** The admin sets and removes routes. A route holds the remote adapter's address and the local client ID that tracks the remote chain. A client can serve a single chain, so the client of a packet determines its source chain. The adapter accepts a message only when it is called by the GMP account derived from the route's client, the remote adapter's address and an empty salt.
+
+The source chain of a received message is never read from the message. The receiving adapter takes it from the route, and builds the sender's ERC-7930 address from the route's chain and the sender's address in the message.
+
+Applications trust the adapter, and through it the route's client. They do not register clients themselves. An application that wants to trust another client for the same chain links to another adapter. We considered letting senders choose the client of each message with an attribute, and letting applications register a client next to their gateway link. Both add registrations that must agree with each other, and a mistake in any of them would let a message through a client the recipient did not mean to trust.
+
+The route admin is fully trusted. By pointing a route to a contract it controls on the remote chain, it can deliver any message from any sender of that chain. This is the same trust as the IFT bridge registration.
+
+`migrateClient` keeps the client ID, so replacing a light client's implementation does not affect routes. Changing the client of a route means switching to another client of the remote chain, and the remote adapter's route must switch to the counterparty of that client at the same time.
+
+### Chain Names
+
+**Decision: name chains with ERC-7930 eip155 addresses.** ERC-7786 senders and recipients are ERC-7930 addresses, and OpenZeppelin's crosschain contracts compare them byte for byte. Only eip155 chains are supported. Cosmos SDK chains can be added once ERC-7930 has a chain type for them, together with a way to execute their messages.
+
+**Decision: messages carry their destination chain.** The receiving adapter rejects a message whose destination is another chain. A route of the remote adapter that points to the wrong client would otherwise deliver messages to the wrong chain.
+
+### Delivery and Failures
+
+**Decision: retry failed messages.** When a message arrives, the adapter calls the recipient's `receiveMessage`. If the call fails, the adapter stores a hash of the message and emits an event with everything needed to execute it again. Anyone can retry a stored message, and a successful retry deletes it. The acknowledgement tells the source adapter whether the first execution succeeded. `ERC7786Recipient` relies on this behaviour: it treats a revert as a message that can be delivered again later.
+
+A stored message can be retried only while its route still uses the client that delivered it. Removing a route, or changing its client, also stops the retries of the messages it delivered. This is what an operator needs when a client is compromised: the forged messages that failed, for example because they exceeded a rate limit, cannot be retried later. The admin should retry the failed messages of a route before switching it to another client for any other reason.
+
+If the recipient call fails without revert data and with less than 1/8 of its gas left, the adapter reverts without data, like ICS27-GMP. The router then reverts the relay instead of writing an acknowledgement, and the relayer can try again with more gas.
+
+A failure before the recipient is called reverts with an error, and the router writes an error acknowledgement. This covers an unknown client, an unexpected sender, a message for another chain, a message that was already accepted, and a paused adapter.
+
+A recipient cannot send a message while it receives one, because the router guards `sendPacket` and `recvPacket` with the same reentrancy lock. Such a message fails and is stored, and it can be retried outside of the receive.
+
+**Decision: resend messages that were not delivered.** When a packet times out, or is acknowledged with an error, the source adapter stores a hash of the message. Anyone can resend it, with the same nonce and the default timeout, through the route's current client. IBC proves that the first packet did not execute. A timeout proves that it was never received, and an error acknowledgement proves that its execution was reverted.
+
+Refunds are out of scope. IBC can prove that a message will never execute, which makes refunds possible. But only the sending application can give tokens back, and ERC-7786 has no interface for it. A separate ADR will propose refunds as an option the sender chooses per message.
+
+The source adapter emits events for acknowledgements and timeouts, and does not call the sender back. Delivery callbacks are not part of ERC-7786, and none of the reference contracts need them.
+
+### Replay Protection
+
+**Decision: the adapter records every message it accepts.** A message is identified by its source chain, the remote adapter and its nonce. The receiving adapter records the identifier when it accepts a message, whether the recipient call succeeds or the message is stored for retry, and rejects a message it has already accepted.
+
+The router already rejects a second receive of the same packet. But resending creates a new packet for the same message, so packet receipts do not prevent a message from being delivered twice. For example, a forged timeout proof on the source chain would let anyone resend a message that was already executed. The record makes delivery exactly once at the message level, at the cost of one storage write per message.
+
+### Attributes and Value
+
+**Decision: support a single attribute, the packet timeout.** `ibcTimeout(uint64 duration)` sets the timeout in seconds from now. The default is 1 hour, and the router accepts at most 1 day. Any other attribute reverts with `UnsupportedAttribute`, as ERC-7786 requires.
+
+A timed-out IFT transfer is refunded as soon as a relayer relays the timeout, so IFT can use a 15 minute default. A timed-out message waits until someone resends it, so a timeout that is too short turns slow relaying into manual work. The longer default leaves room for clients that can only be updated after the counterparty's finality.
+
+[ERC-7985](https://eips.ethereum.org/EIPS/eip-7985) proposes `deliverBefore(uint256)`, which looks similar. It means that a message must never be delivered after the deadline, which rules out resending. It will be reconsidered together with refunds.
+
+**Decision: messages carry no native value.** `sendMessage` reverts if value is attached. ICS27-GMP cannot carry value, and the adapter charges no fee. Relaying fees are left to integrators, for example through a future attribute.
+
+### Upgradeability and Access Control
+
+**Decision: the adapter is upgradeable and access managed.** Remote adapters and applications identify an adapter by its address. Remote routes store it, and the GMP account that delivers its messages is derived from it. Fixing a non-upgradeable adapter means deploying a new one, registering it in every remote adapter and relinking every application, while the messages stored for retry stay on the old one. Upgradeability adds no trust assumption, since the route admin can already deliver any message.
+
+The adapter follows the repository's conventions: UUPS, ERC-7201 storage, and `AccessManagedUpgradeable` with the roles of `IBCRolesLib`. Only an access managed variant is provided. Ownable variants, like those of IFT, can follow if adopters ask for them.
+
+### Pausing
+
+**Decision: the adapter can be paused, following the [pausability ADR](./pausability.md).** While paused:
+
+- `sendMessage` reverts.
+- Received messages revert, and the router writes an error acknowledgement. The source adapter stores them, and they can be resent after unpausing.
+- Acknowledgements and timeouts revert and stay pending, and can be relayed again after unpausing.
+- Retries and resends revert.
+- Route configuration stays available.
+
+Pausing ICS27-GMP also halts the adapter, but it halts every IFT too. Pausing a token only halts that token.
+
+### Tokens
+
+**Decision: provide reference tokens and bridges for ERC-20, ERC-721 and ERC-1155.** They build on the upgradeable variants of OpenZeppelin's crosschain tokens and bridges, so they work with any ERC-7786 gateway, the IBC adapter included. Like IFT, they are upgradeable, access managed, pausable and rate limited. The admin sets the gateway and counterpart linked for each chain.
+
+While a token is paused, outbound transfers revert, and inbound transfers fail in the token and are stored in the adapter. They can be retried after unpausing. IFT behaves differently: a paused IFT rejects inbound transfers with an error acknowledgement, and the source chain refunds them.
+
+### Rate Limits
+
+**Decision: rate limit the reference tokens with the policy of the [IFT rate limit ADR](./ift-ratelimit.md).** The algorithm is a refilling bucket, from OpenZeppelin's `RateLimiter`. The capacity is a static amount, set with its refill window. Inbound and outbound transfers are limited with common settings, and each direction tracks its own usage. Transfers in one direction never restore allowance in the other. Limits are mandatory: until they are set, every transfer is rejected.
+
+**Decision: limit each token, and each chain it is linked to.** A transfer must fit both the token's limit and the limit of its chain. The token limit bounds the total that can cross in a window, as in IFT. The chain limits let operators give a less trusted chain a lower limit, so that a compromised client only uses that chain's allowance. If the chain limits add up to no more than the token limit, one chain never blocks transfers to or from another.
+
+A chain's limit is set in the same call as its link. The IFT ADR noted that a mandatory per client limit would make a new client unusable until its limit is configured. Setting both together avoids that state.
+
+**Decision: an inbound transfer over the limit waits in the adapter.** The token reverts, the adapter stores the message, and anyone can retry it once the bucket has refilled. There is no error acknowledgement and no refund. An outbound transfer over the limit reverts, so no message is sent.
+
+Since nothing is refunded, the refund rule of the IFT ADR does not apply. If refunds are added later, they consume inbound allowance like any other mint. The griefing cycle described in the IFT ADR does not apply either. A transfer that times out, or that the counterparty rejects, is resent or retried rather than refunded, so cycling a float takes delivered round trips.
+
+The quantity of a transfer is its amount for ERC-20 and the number of tokens for ERC-721. For ERC-1155, it is the sum of the values of all IDs in the transfer, which only makes sense if the IDs have comparable values. Collections whose IDs differ widely in value should not rely on it.
+
+## Consequences
+
+### Trust Assumptions
+
+|        **Actor**         |                                     **Can**                                      |                                **Cannot**                                 |
+|:------------------------:|:--------------------------------------------------------------------------------:|:-------------------------------------------------------------------------:|
+|      Adapter admin       |       Upgrade the adapter, and set routes: deliver any message from any remote sender      |              Bypass the pause or the rate limits of a token               |
+|      Adapter pauser      |                Halt every ERC-7786 message over IBC on this chain                 |                          Move funds, or unpause                           |
+|       Token admin        |                    Upgrade the token, set its links and its rate limits                    |                                     -                                     |
+|       Token pauser       |                        Halt that token's crosschain transfers                        |                          Move funds, or unpause                           |
+|        GMP pauser        |                       Halt the adapter, together with every IFT                       |                          Move funds, or unpause                           |
+|     A route's client     |       Deliver forged messages from its chain, up to the rate limits of each token       |     Deliver a message twice, or deliver messages from another chain      |
+|         Relayers         |                    Delay messages, and deliver them in any order                     |                       Forge or change a message                        |
+|          Anyone          |           Retry stored messages, and resend undelivered messages           |                        Change a stored message                         |
+
+### Operational Notes
+
+- Delivery is unordered, as in IBC v2 and ERC-7786. Applications must not rely on the order of messages.
+- Nothing retries or resends messages automatically. Operators of applications should watch for failed and undelivered messages and act on them.
+- Relayers must supply enough gas for the recipient. A relay that runs out of gas in the recipient reverts instead of storing the message, so the relayer has to try again with more gas.
+- The first message from a remote adapter deploys its GMP account. The relayer pays for it.
+- A recipient cannot send a message while receiving one. Such a message is stored, and it can be retried right after.
+- Removing a route, or switching its client, stops the retries of the failed messages it delivered.
+
+## Implementation Notes
+
+This ADR does not change any code. Implementation follows in separate pull requests:
+
+- **Adapter**: the abstract `IBCGatewayAdapterUpgradeable` and the concrete `IBCGatewayAdapterAccessManaged`, the attributes library, and their interfaces, errors and messages in `interfaces/`, `errors/` and `msgs/`. Tests run on the two-chain harness of the existing integration tests. This may be split into sending, receiving with retries, and acknowledgements with resends.
+- **Token rate limits and pause**: the shared rate limit and pause logic, and the ERC-20 token and bridge.
+- **ERC-721 and ERC-1155**: the remaining tokens and bridges.
+- **Deployment and docs**: map `pause` and `unpause` to `PAUSER_ROLE` and `UNPAUSER_ROLE`, and the rate limit setters to `RATE_LIMITER_ROLE`, with `IBCRolesLib`. Document the adapter in [`ibc-solidity/contracts/README.md`](../../../ibc-solidity/contracts/README.md) and link this ADR from it. Run `just solidity::generate-abi` if the end-to-end tests need the new contracts.
+- **Refunds**: a separate ADR.
