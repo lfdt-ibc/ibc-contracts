@@ -17,7 +17,7 @@ Three terms are used throughout:
 
 - **Adapter**: the ERC-7786 gateway on each chain. It is a regular contract that sends and receives through ICS27-GMP.
 - **Route**: what the adapter trusts for a remote chain: the remote adapter's address and the local client ID that tracks the remote chain.
-- **Message**: what an adapter sends to its remote adapter in a GMP call: a nonce, the sender and the recipient as ERC-7930 addresses, the minimum gas for the recipient call, and the payload.
+- **Message**: what an adapter sends to its remote adapter in a GMP call: a nonce, the sender and the recipient as ERC-7930 addresses, and the payload.
 
 ## Summary
 
@@ -39,7 +39,7 @@ Three terms are used throughout:
 |  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference implementations do not need it. Events only.                     |
 |   **Replay**    |      Message Replay Check     |          The adapter records the hash of every message it accepts, and does not execute the same message twice.          |      ✅       |   Resending creates a new packet for the same message. Packet receipts alone do not stop it from being delivered twice.   |
 | **Attributes**  |        IBC Timeout            |                     `ibcTimeout(uint64)` sets the packet timeout. Defaults to 1 hour.                     |      ✅       |                                The only parameter of an IBC packet that a sender may want to set.                                 |
-| **Attributes**  |   `minGasLimit` (ERC-7985)    |                        The recipient is called with at least this much gas.                        |      ✅       |        Tells relayers how much gas to supply. A relay with less gas fails, instead of failing the message.        |
+| **Attributes**  |   `minGasLimit` (ERC-7985)    |                        The recipient is called with at least this much gas.                        |      ❌       |   ICS27-GMP and IFT have no gas field: relayers supply gas. A failed recipient is stored and retried with more gas. Can be added later without changing the interface.   |
 | **Attributes**  |  `deliverBefore` (ERC-7985)   |                             A deadline after which the message must never be delivered.                             |      ❌       |                     A missed deadline leaves the message undeliverable, which needs refunds. To be revisited with them.                     |
 |    **Value**    |         Native Value          |                                        `sendMessage` accepts native value.                                        |      ❌       |                     ICS27-GMP cannot carry value. Relaying fees are left to integrators.                      |
 | **Governance**  |         Upgradeable           |                                       The adapter is a UUPS proxy with ERC-7201 storage.                                       |      ✅       |   Its address is its identity for remote adapters and applications. Recipients also trust the remote adapter's admin.    |
@@ -114,7 +114,7 @@ The source adapter emits events for acknowledgements and timeouts, and does not 
 
 ### Identifiers and Replay Protection
 
-**Decision: the adapter records every message it accepts.** A message is identified by the hash of its source chain, the remote adapter, and the whole message: nonce, sender, recipient, minimum gas and payload. The receiving adapter records the hash when it accepts a message, whether the recipient call succeeds or the message is stored for retry, and does not execute a message it has already accepted. The hash is also the `receiveId` that the recipient receives.
+**Decision: the adapter records every message it accepts.** A message is identified by the hash of its source chain, the remote adapter, and the whole message: nonce, sender, recipient and payload. The receiving adapter records the hash when it accepts a message, whether the recipient call succeeds or the message is stored for retry, and does not execute a message it has already accepted. The hash is also the `receiveId` that the recipient receives.
 
 The router already rejects a second receive of the same packet. But resending creates a new packet for the same message, so packet receipts do not prevent a message from being delivered twice. For example, a forged timeout proof on the source chain would let anyone resend a message that was already executed. The record makes delivery at most once at the message level, at the cost of one storage write per message. It covers the whole message rather than its nonce, so that a forged message cannot take the nonce of a legitimate one and block it.
 
@@ -122,13 +122,13 @@ The router already rejects a second receive of the same packet. But resending cr
 
 ### Attributes and Value
 
-**Decision: support two attributes, the packet timeout and the minimum gas.** `ibcTimeout(uint64 duration)` sets the timeout in seconds from now. The default is 1 hour, and the router accepts at most 1 day. `minGasLimit(uint256)` is described below. Any other attribute reverts with `UnsupportedAttribute`, as ERC-7786 requires.
+**Decision: support a single attribute, the packet timeout.** `ibcTimeout(uint64 duration)` sets the timeout in seconds from now. The default is 1 hour, and the router accepts at most 1 day. Any other attribute reverts with `UnsupportedAttribute`, as ERC-7786 requires.
 
 A timed-out IFT transfer is refunded as soon as a relayer relays the timeout, so IFT can use a 15 minute default. A timed-out message waits until someone resends it, so a timeout that is too short turns slow relaying into manual work. The longer default leaves room for clients that can only be updated after the counterparty's finality.
 
 [ERC-7985](https://eips.ethereum.org/EIPS/eip-7985) proposes `deliverBefore(uint256)`, which looks similar to the timeout. It forbids delivery after the deadline, so a message that misses it can never execute, and without refunds its tokens cannot be recovered. It will be reconsidered together with refunds.
 
-**Decision: support `minGasLimit` from ERC-7985.** The message carries the minimum gas the sender asks for, and the receiving adapter calls the recipient with at least that much. If the relayer supplied too little gas, the adapter reverts without data, so the router reverts the relay and the relayer can try again with more gas. A retry needs the same minimum. Relayers read how much gas a message needs from the message, instead of guessing it, and a relayer cannot make a message fail by supplying less. OpenZeppelin's bridges send without attributes, so the reference implementations attach a `minGasLimit` that covers their own receive.
+ERC-7985 also proposes `minGasLimit(uint256)`, the minimum gas for the recipient call. It is not supported. ICS27-GMP and IFT have no gas field: relayers supply the gas, and simulate before they relay. A recipient that fails for lack of gas is stored, and can be retried with more gas, so a low estimate costs a retry, not the message. A gas limit would fit better in ICS27-GMP, which the adapter could then pass through. The attribute can be added later without changing the ERC-7786 interface.
 
 **Decision: messages carry no native value.** `sendMessage` reverts if value is attached. ICS27-GMP cannot carry value, and the adapter charges no fee. Relaying fees are left to integrators, for example through a future attribute.
 
@@ -196,7 +196,7 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 |     ICS27-GMP admin      |               Upgrade ICS27-GMP: deliver any message to every deployment on the chain               |                                     -                                     |
 |        GMP pauser        |                   Halt every deployment, together with every IFT                   |                          Move funds, or unpause                           |
 |     A route's client     |   Deliver forged messages from its chain: any call to a recipient without rate limits, such as `CrosschainRemoteExecutor`, and transfers up to the rate limits of each token. Forge acknowledgements, so that undelivered messages are not resent   |   Deliver a message twice, block a legitimate message, or deliver messages from another chain   |
-|         Relayers         |           Delay messages, deliver them in any order, and let them time out           |      Forge or change a message, or make it fail with less than its `minGasLimit`      |
+|         Relayers         |   Delay messages, deliver them in any order, let them time out, and make some recipients fail with too little gas, so that their messages are stored for retry   |                       Forge or change a message                        |
 |          Anyone          |      Retry stored messages at any time, and resend undelivered messages      |                        Change a stored message                         |
 
 ### Operational Notes
@@ -205,7 +205,8 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 - Stored messages do not expire, and anyone can retry them at any time. Recipients whose actions depend on timing, such as governance executors, should check that an action is still valid when it runs.
 - Nothing retries or resends messages automatically. Operators of applications should watch for failed and undelivered messages and act on them.
 - A message that can never execute stays stored, and its tokens cannot be recovered until refunds exist. An inbound transfer larger than the destination's capacity waits until the limit is raised.
-- Relayers must supply enough gas for the recipient. A relay that runs out of gas in the recipient reverts instead of storing the message, so the relayer has to try again with more gas. Senders state the gas their recipient needs with `minGasLimit`.
+- Relayers must supply enough gas for the recipient. A relay that runs out of gas in the recipient reverts instead of storing the message, so the relayer has to try again with more gas.
+- A gas estimate found by simulation can be an amount at which the recipient fails with an error, for example when an ERC-1155 receive hook runs out of gas and the token reverts with `ERC1155InvalidReceiver`. The message is then stored and needs a retry. Relayers should leave a margin above their estimates.
 - The first message from a remote adapter deploys its GMP account. The relayer pays for it.
 - A recipient cannot send a message while receiving one. Such a message is stored, and it can be retried right after.
 - Stored messages stay retryable after a client switch or migration, until the admin discards them. Discarding the messages of a compromised client also drops its legitimate ones.
