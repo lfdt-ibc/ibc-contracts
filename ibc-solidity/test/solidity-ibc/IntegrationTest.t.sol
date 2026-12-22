@@ -6,6 +6,7 @@ pragma solidity ^0.8.28;
 import { Integration2Suite } from "./integration/suites/Integration2Suite.sol";
 import { Integration3Suite } from "./integration/suites/Integration3Suite.sol";
 import { IFTIntegrationSuite } from "./integration/suites/IFTIntegrationSuite.sol";
+import { IBCERC7786AdapterIntegrationSuite } from "./integration/suites/IBCERC7786AdapterIntegrationSuite.sol";
 import { WithSolidityLightClient } from "./integration/drivers/SolidityLightClientDriver.sol";
 import { WithFreshChains } from "./integration/drivers/LightClientDriverTest.sol";
 
@@ -16,3 +17,9 @@ contract Integration2Test is Integration2Suite, WithSolidityLightClient, WithFre
 contract Integration3Test is Integration3Suite, WithSolidityLightClient, WithFreshChains { }
 
 contract IFTIntegrationTest is IFTIntegrationSuite, WithSolidityLightClient, WithFreshChains { }
+
+contract IBCERC7786AdapterIntegrationTest is
+    IBCERC7786AdapterIntegrationSuite,
+    WithSolidityLightClient,
+    WithFreshChains
+{ }
