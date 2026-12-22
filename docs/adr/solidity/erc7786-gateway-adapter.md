@@ -108,7 +108,7 @@ A recipient cannot send a message while it receives one, because the router guar
 
 The source adapter handles the acknowledgements and timeouts of packets sent through any client its route has used, so that switching clients does not strand messages in flight. A packet sent through a client that is frozen or expired is acknowledged or timed out once that client is recovered. Handling an acknowledgement never reverts on its content: an acknowledgement that cannot be decoded, for example from a route that points to a contract other than an adapter, is treated as an error, and the message can be resent once the route is fixed. A revert would leave the packet pending for good.
 
-Refunds are out of scope. IBC can prove that a message will never execute, which makes refunds possible. But only the sending application can give tokens back, and ERC-7786 has no interface for it. A separate ADR will propose refunds as an option the sender chooses per message.
+Refunds are out of scope. IBC can prove that a message will never execute, which makes refunds possible. But only the sending application can give tokens back, and ERC-7786 has no interface for it. A separate ADR will propose refunds as an option the sender chooses per message. Until then, a message that can never execute, for example a transfer to a receiver that rejects it, stays stored, and the tokens burned or locked for it on the source chain cannot be recovered.
 
 The source adapter emits events for acknowledgements and timeouts, and does not call the sender back. Delivery callbacks are not part of ERC-7786, and none of the reference implementations need them.
 
@@ -162,15 +162,19 @@ While a token is paused, outbound transfers revert, and inbound transfers fail i
 
 **Decision: rate limit the reference implementations with the policy of the [IFT rate limit ADR](./ift-ratelimit.md).** The algorithm is a refilling bucket, from OpenZeppelin's `RateLimiter`. The capacity is a static amount, set with its refill window. Inbound and outbound transfers are limited with common settings, and each direction tracks its own usage. Transfers in one direction never restore allowance in the other. Limits are mandatory: until they are set, every transfer is rejected.
 
-**Decision: limit each token, and each chain it is linked to.** A transfer must fit both the token's limit and the limit of its chain. The token limit bounds the total that can cross in a window, as in IFT. The chain limits let operators give a less trusted chain a lower limit, so that a compromised client only uses that chain's allowance. If the chain limits add up to no more than the token limit, one chain never blocks transfers to or from another.
+**Decision: limit each token, and each chain it is linked to.** A transfer must fit both the token's limit and the limit of its chain. The chain limits let operators give a less trusted chain a lower limit, so that a compromised client only uses that chain's allowance. The token limit bounds the total that can cross in a window, as in IFT, when the chain limits add up to more than it. If they add up to no more, with the same window, the token limit never binds, and one chain never blocks transfers to or from another.
+
+Each chain has a bucket of its own, since a `RefillingBucket` shares one capacity and window across all its keys. OpenZeppelin's `_onSend` and `_onReceive` hooks do not receive the chain, so the reference implementations apply the chain limit where the chain is known: when a transfer is sent, and when a received message is processed.
 
 A chain's limit is set in the same call as its link. The IFT ADR noted that a mandatory per client limit would make a new client unusable until its limit is configured. Setting both together avoids that state.
 
 **Decision: an inbound transfer over the limit waits in the adapter.** The token reverts, the adapter stores the message, and anyone can retry it once the bucket has refilled. There is no error acknowledgement and no refund. An outbound transfer over the limit reverts, so no message is sent.
 
-Since nothing is refunded, the refund rule of the IFT ADR does not apply. If refunds are added later, they consume inbound allowance like any other mint. The griefing cycle described in the IFT ADR does not apply either. A transfer that times out, or that the counterparty rejects, is resent or retried rather than refunded, so cycling a float takes delivered round trips.
+A transfer larger than the capacity never fits, since a bucket never holds more than its capacity. It waits until the admin raises the limit, or discards it. The source chain cannot see the limits of the destination, so the operators of linked tokens should keep their limits consistent. Stored transfers also compete with new ones for the refilled allowance, so a large transfer can keep waiting while smaller ones arrive.
 
-The quantity of a transfer is its amount for ERC-20 and the number of tokens for ERC-721. For ERC-1155, it is the sum of the values of all IDs in the transfer, which only makes sense if the IDs have comparable values. Collections whose IDs differ widely in value should not rely on it.
+Since nothing is refunded, the refund rule of the IFT ADR does not apply. If refunds are added later, they consume inbound allowance like any other mint. The griefing cycle described in the IFT ADR is limited too. It cycles a float through refunds, which return tokens without delivering them. Here a transfer that times out, or that the counterparty rejects, is resent or retried rather than refunded, so each cycle takes a delivered round trip.
+
+The quantity of a transfer is its amount for ERC-20 and the number of tokens for ERC-721. For ERC-1155, it is the sum of the values of all IDs in the transfer. Counting tokens and summing values only make sense if the tokens have comparable values, so collections whose tokens differ widely in value should not rely on them.
 
 ## Consequences
 
@@ -197,6 +201,7 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 
 - Delivery is unordered, as in IBC v2 and ERC-7786. Applications must not rely on the order of messages.
 - Nothing retries or resends messages automatically. Operators of applications should watch for failed and undelivered messages and act on them.
+- A message that can never execute stays stored, and its tokens cannot be recovered until refunds exist. An inbound transfer larger than the destination's capacity waits until the limit is raised.
 - Relayers must supply enough gas for the recipient. A relay that runs out of gas in the recipient reverts instead of storing the message, so the relayer has to try again with more gas. Senders state the gas their recipient needs with `minGasLimit`.
 - The first message from a remote adapter deploys its GMP account. The relayer pays for it.
 - A recipient cannot send a message while receiving one. Such a message is stored, and it can be retried right after.
