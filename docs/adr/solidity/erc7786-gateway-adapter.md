@@ -17,7 +17,7 @@ Three terms are used throughout:
 
 - **Adapter**: the ERC-7786 gateway on each chain. It is a regular contract that sends and receives through ICS27-GMP.
 - **Route**: what the adapter trusts for a remote chain: the remote adapter's address and the local client ID that tracks the remote chain.
-- **Message**: what an adapter sends to its remote adapter in a GMP call: a nonce, the sender, the recipient and the payload.
+- **Message**: what an adapter sends to its remote adapter in a GMP call: a nonce, the sender and the recipient as ERC-7930 addresses, and the payload.
 
 ## Summary
 
@@ -29,7 +29,7 @@ Three terms are used throughout:
 |    **Trust**    |    Client Chosen by Sender    |                                 Senders pick the client of each message with an attribute.                                 |      ❌       |                 Recipients would have to check which client delivered each message. Easy to get wrong.                  |
 |    **Trust**    |  Client Registered by Apps   |                                Applications register a client next to their gateway link.                                |      ❌       |      Several registrations that must agree. To trust another client, an application links to another adapter instead.       |
 | **Addressing**  |        ERC-7930 eip155        |                                     Chains are named by their ERC-7930 eip155 chain ID.                                     |      ✅       |                               What OpenZeppelin's crosschain contracts parse and compare.                                |
-| **Addressing**  |      Destination Check        |                     A message carries its destination chain, and other chains reject it.                     |      ✅       |                                  Guards against a route that points to the wrong client.                                   |
+| **Addressing**  |         Chain Checks          |     A message carries its source and destination chains, and the receiving adapter checks both.     |      ✅       |                             Catches a route that points to the wrong client, on either side.                              |
 |  **Delivery**   |            Retries            |                    A message whose recipient fails is stored, and anyone can execute it again.                     |      ✅       |                 Eventual delivery, as ERC-7786 requires. `ERC7786Recipient` treats a revert as retryable.                  |
 |  **Delivery**   |            Resend             |           A message that timed out or got an error acknowledgement is stored, and anyone can send it again.           |      ✅       |                         IBC proves the first packet did not execute, so the message is not lost.                         |
 |  **Delivery**   |            Refunds            |                       Undelivered messages are given back to the sender's application.                        |      ❌       |                  Needs application support and is not part of ERC-7786. Deferred to a separate ADR.                   |
@@ -58,9 +58,9 @@ The cost was measured on a prototype, between two chains of the test harness. Se
 
 ### Routes and Trust
 
-**Decision: one route per remote chain, registered in the adapter.** The admin sets and removes routes. A route holds the remote adapter's address and the local client ID that tracks the remote chain. A client can serve a single chain, so the client of a packet determines its source chain. The adapter accepts a message only when it is called by the GMP account derived from the route's client, the remote adapter's address and an empty salt.
+**Decision: one route per remote chain, registered in the adapter.** The admin sets and removes routes. A route holds the remote adapter's address and the local client ID that tracks the remote chain. The adapter accepts a message only when it is called by the GMP account derived from the route's client, the remote adapter's address and an empty salt.
 
-The source chain of a received message is never read from the message. The receiving adapter takes it from the route, and builds the sender's ERC-7930 address from the route's chain and the sender's address in the message.
+The route decides which chain a message comes from. The route's client proved the packet and tracks a single chain, so the receiving adapter takes the source chain from the route, and never trusts a chain written in the message. Otherwise, anyone who can forge packets through one chain's client could impersonate senders on every chain, and the per-chain rate limits would not contain it. The message names its source chain only so that a mismatch can be rejected.
 
 Applications trust the adapter, and through it the route's client. They do not register clients themselves. An application that wants to trust another client for the same chain links to another adapter. We considered letting senders choose the client of each message with an attribute, and letting applications register a client next to their gateway link. Both add registrations that must agree with each other, and a mistake in any of them would let a message through a client the recipient did not mean to trust.
 
@@ -72,7 +72,7 @@ The route admin is fully trusted. By pointing a route to a contract it controls 
 
 **Decision: name chains with ERC-7930 eip155 addresses.** ERC-7786 senders and recipients are ERC-7930 addresses, and OpenZeppelin's crosschain contracts compare them byte for byte. Only eip155 chains are supported. Cosmos SDK chains can be added once ERC-7930 has a chain type for them, together with a way to execute their messages.
 
-**Decision: messages carry their destination chain.** The receiving adapter rejects a message whose destination is another chain. A route of the remote adapter that points to the wrong client would otherwise deliver messages to the wrong chain.
+**Decision: messages carry their source and destination chains.** The receiving adapter rejects a message whose source chain is not its route's chain, or whose destination is another chain. These checks catch a route that points to the wrong client, on either side. A route of the receiving adapter that points to a client of another chain would otherwise attribute that chain's messages to the route's chain, and a route of the sending adapter that points to the wrong client would deliver messages to the wrong chain.
 
 ### Delivery and Failures
 
@@ -82,7 +82,7 @@ A stored message can be retried only while its route still uses the client that 
 
 If the recipient call fails without revert data and with less than 1/8 of its gas left, the adapter reverts without data, like ICS27-GMP. The router then reverts the relay instead of writing an acknowledgement, and the relayer can try again with more gas.
 
-A failure before the recipient is called reverts with an error, and the router writes an error acknowledgement. This covers an unknown client, an unexpected sender, a message for another chain, a message that was already accepted, and a paused adapter.
+A failure before the recipient is called reverts with an error, and the router writes an error acknowledgement. This covers an unknown client, an unexpected sender, a message from or for another chain, a message that was already accepted, and a paused adapter.
 
 A recipient cannot send a message while it receives one, because the router guards `sendPacket` and `recvPacket` with the same reentrancy lock. Such a message fails and is stored, and it can be retried outside of the receive.
 
