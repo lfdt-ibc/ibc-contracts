@@ -42,7 +42,7 @@ Three terms are used throughout:
 | **Attributes**  |   `minGasLimit` (ERC-7985)    |                        The recipient is called with at least this much gas.                        |      ✅       |        Tells relayers how much gas to supply. A relay with less gas fails, instead of failing the message.        |
 | **Attributes**  |  `deliverBefore` (ERC-7985)   |                             A deadline after which the message must never be delivered.                             |      ❌       |                               Incompatible with resending. To be revisited together with refunds.                               |
 |    **Value**    |         Native Value          |                                        `sendMessage` accepts native value.                                        |      ❌       |                     ICS27-GMP cannot carry value. Relaying fees are left to integrators.                      |
-| **Governance**  |         Upgradeable           |                                       The adapter is a UUPS proxy with ERC-7201 storage.                                       |      ✅       |   Its address is its identity for remote adapters and applications. Adds no trust: the route admin is already trusted.    |
+| **Governance**  |         Upgradeable           |                                       The adapter is a UUPS proxy with ERC-7201 storage.                                       |      ✅       |   Its address is its identity for remote adapters and applications. Recipients also trust the remote adapter's admin.    |
 | **Governance**  |        Access Managed         |                                  Admin functions are `restricted` by an AccessManager.                                  |      ✅       |                  Repository convention. Other admin models can build on the abstract adapter.                   |
 |    **Pause**    |        Adapter Pause          |                              The adapter can be paused, as in the pausability ADR.                              |      ✅       |       Halts ERC-7786 over IBC without halting every IFT, which a GMP pause would do.        |
 |   **Tokens**    |   Reference Implementations   |       Reference implementations of ERC-20, ERC-721 and ERC-1155 tokens and bridges, pausable and rate limited.       |      ✅       |   Adopters do not combine access control, pausing and rate limits themselves. They work with any ERC-7786 gateway.   |
@@ -76,7 +76,7 @@ Applications trust the adapter, and through it the route's client. They do not r
 
 The route admin is fully trusted. By pointing a route to a contract it controls on the remote chain, it can deliver any message from any sender of that chain. This is the same trust as the IFT bridge registration.
 
-Every deployment on a chain also trusts that chain's IBC contracts. The router admin can upgrade the router, and replace the light client behind any client ID with `migrateClient`, including clients that anyone registered. The ICS27-GMP admin can upgrade ICS27-GMP. Where the router restricts relaying to `RELAYER_ROLE`, a deployment that uses a light client of its own also needs a relayer the router allows. A deployment that does not accept these assumptions can run on its own router, ICS27-GMP and clients, since the adapter takes the ICS27-GMP address when it is deployed.
+Every deployment on a chain also trusts that chain's IBC contracts. The router admin can upgrade the router, and replace the light client behind any client ID with `migrateClient`, including clients that anyone registered. The ICS27-GMP admin can upgrade ICS27-GMP. Only the router admin can migrate a client, so a deployment that uses a light client of its own relies on the router admin to recover it. The router's pauser can pause any light client, and every route that uses it. Where the router restricts relaying to `RELAYER_ROLE`, a deployment that uses a light client of its own also needs a relayer the router allows. A deployment that does not accept these assumptions can run on its own router, ICS27-GMP and clients, since the adapter takes the ICS27-GMP address when it is deployed.
 
 `migrateClient` keeps the client ID, so replacing a light client's implementation does not affect routes. Changing the client of a route means switching to another client of the remote chain, and the remote adapter's route must switch to the counterparty of that client at the same time.
 
@@ -134,7 +134,9 @@ A timed-out IFT transfer is refunded as soon as a relayer relays the timeout, so
 
 ### Upgradeability and Access Control
 
-**Decision: the adapter is upgradeable and access managed.** Remote adapters and applications identify an adapter by its address. Remote routes store it, and the GMP account that delivers its messages is derived from it. Fixing a non-upgradeable adapter means deploying a new one, registering it in every remote adapter and relinking every application, while the messages stored for retry stay on the old one. Upgradeability adds no trust assumption, since the route admin can already deliver any message.
+**Decision: the adapter is upgradeable and access managed.** Remote adapters and applications identify an adapter by its address. Remote routes store it, and the GMP account that delivers its messages is derived from it. Fixing a non-upgradeable adapter means deploying a new one, registering it in every remote adapter and relinking every application, while the messages stored for retry stay on the old one.
+
+Upgradeability adds one trust assumption. The route admin can already deliver any message to its own chain, so upgrades add nothing there. But an upgrade can also make an adapter send messages as any sender of its chain, and every remote adapter accepts them. Recipients therefore trust the admins of both adapters of a route. This only adds trust when the two ends have different admins.
 
 The adapter follows the repository's conventions: UUPS, ERC-7201 storage, and `AccessManagedUpgradeable` with the roles of `IBCRolesLib`. The abstract adapter keeps route management internal and leaves access control to the concrete contract, so a deployment can use another admin model, such as Ownable, fixed routes or governance, without changing the adapter. Only the access managed contract is provided, to keep the audit small. Other variants, like the Ownable variants of IFT, can follow if adopters ask for them.
 
@@ -176,16 +178,20 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 
 |        **Actor**         |                                     **Can**                                      |                                **Cannot**                                 |
 |:------------------------:|:--------------------------------------------------------------------------------:|:-------------------------------------------------------------------------:|
-|      Adapter admin       |       Upgrade the adapter, set routes: deliver any message from any remote sender, and discard stored messages      |              Bypass the pause or the rate limits of a token               |
-|      Adapter pauser      |                Halt every ERC-7786 message over IBC on this chain                 |                          Move funds, or unpause                           |
-|       Token admin        |                    Upgrade the token, set its links and its rate limits                    |                                     -                                     |
+|      Adapter admin       |   Upgrade the adapter: send as any sender of its chain. Set routes: deliver any message from any remote sender. Discard stored messages   |              Bypass the pause or the rate limits of a token               |
+|      Adapter pauser      |                        Halt the messages of its deployment                        |                          Move funds, or unpause                           |
+|    Remote chain admins   |   The admins of the remote adapter, router and ICS27-GMP: send forged messages from their chain, which the local client proves   |                   Deliver messages from another chain                   |
+|       Token admin        |                          Upgrade the token, and set its links                          |                                     -                                     |
+|    Token rate limiter    |                      Set the token's rate limits, including to zero                      |                                Move funds                                 |
 |       Token pauser       |                        Halt that token's crosschain transfers                        |                          Move funds, or unpause                           |
+|      Token unpauser      |              Resume that token's transfers, and with them its stored messages              |                                Move funds                                 |
 |       Router admin       |   Upgrade the router, and replace the light client behind any client ID: deliver any message to every deployment on the chain   |                                     -                                     |
+|   Light client pauser    |                  Halt a light client, and every route that uses it                  |                          Move funds, or unpause                           |
 |     ICS27-GMP admin      |               Upgrade ICS27-GMP: deliver any message to every deployment on the chain               |                                     -                                     |
-|        GMP pauser        |                       Halt the adapter, together with every IFT                       |                          Move funds, or unpause                           |
-|     A route's client     |       Deliver forged messages from its chain, up to the rate limits of each token       |     Deliver a message twice, or deliver messages from another chain      |
-|         Relayers         |                    Delay messages, and deliver them in any order                     |      Forge or change a message, or make it fail with less than its `minGasLimit`      |
-|          Anyone          |           Retry stored messages, and resend undelivered messages           |                        Change a stored message                         |
+|        GMP pauser        |                   Halt every deployment, together with every IFT                   |                          Move funds, or unpause                           |
+|     A route's client     |   Deliver forged messages from its chain: any call to a recipient without rate limits, such as `CrosschainRemoteExecutor`, and transfers up to the rate limits of each token. Forge acknowledgements, so that undelivered messages are not resent   |   Deliver a message twice, block a legitimate message, or deliver messages from another chain   |
+|         Relayers         |           Delay messages, deliver them in any order, and let them time out           |      Forge or change a message, or make it fail with less than its `minGasLimit`      |
+|          Anyone          |      Retry stored messages at any time, and resend undelivered messages      |                        Change a stored message                         |
 
 ### Operational Notes
 
