@@ -37,7 +37,7 @@ Three terms are used throughout:
 |  **Delivery**   |            Resend             |           A message that timed out or got an error acknowledgement is stored, and anyone can send it again.           |      ✅       |                         IBC proves the first packet did not execute, so the message is not lost.                         |
 |  **Delivery**   |            Refunds            |                       Undelivered messages are given back to the sender's application.                        |      ❌       |                  Needs application support and is not part of ERC-7786. Deferred to a separate ADR.                   |
 |  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference implementations do not need it. Events only.                     |
-|   **Replay**    |      Message Replay Check     |               The adapter records every message it accepts and rejects the same message a second time.               |      ✅       |   Resending creates a new packet for the same message. Packet receipts alone do not stop it from being delivered twice.   |
+|   **Replay**    |      Message Replay Check     |          The adapter records the hash of every message it accepts, and does not execute the same message twice.          |      ✅       |   Resending creates a new packet for the same message. Packet receipts alone do not stop it from being delivered twice.   |
 | **Attributes**  |        IBC Timeout            |                     `ibcTimeout(uint64)` sets the packet timeout. Defaults to 1 hour.                     |      ✅       |                                The only parameter of an IBC packet that a sender may want to set.                                 |
 | **Attributes**  |   `minGasLimit` (ERC-7985)    |                        The recipient is called with at least this much gas.                        |      ✅       |        Tells relayers how much gas to supply. A relay with less gas fails, instead of failing the message.        |
 | **Attributes**  |  `deliverBefore` (ERC-7985)   |                             A deadline after which the message must never be delivered.                             |      ❌       |                               Incompatible with resending. To be revisited together with refunds.                               |
@@ -60,9 +60,13 @@ The alternative is to register the adapter on the router as an IBC application. 
 
 The cost was measured on a prototype, between two chains of the test harness. Sending costs about 38k more gas (+23%). A whole message, from send to acknowledgement, costs about 101k to 140k more gas (+12% to +23%), depending on whether packets are relayed one by one or in batches. The first message from each remote adapter also deploys its GMP account, about 294k gas, paid by the relayer. If the overhead turns out to matter, only the transport changes: the ERC-7786 interface, the attributes and the token contracts stay the same.
 
+**Decision: version the message format by the function it calls.** The remote adapter is called through `deliverMessage`. A new message format gets a new function, such as `deliverMessageV2`, and an upgraded adapter keeps accepting the old one while packets in flight or stored messages still use it. Receiving adapters are upgraded before sending adapters.
+
 ### Routes and Trust
 
 **Decision: one route per remote chain, registered in the adapter.** The admin sets and removes routes. A route holds the remote adapter's address and the local client ID that tracks the remote chain. The adapter accepts a message only when it is called by the GMP account derived from the route's client, the remote adapter's address and an empty salt.
+
+Setting a route checks that the client exists, as IFT does when a bridge is registered, so that a client ID cannot be claimed later by another light client. A client is bound to the first chain it is routed to, and never serves another chain, because the adapter takes the source chain of its packets and acknowledgements from it.
 
 The route decides which chain a message comes from. The route's client proved the packet and tracks a single chain, so the receiving adapter takes the source chain from the route, and never trusts a chain written in the message. Otherwise, anyone who can forge packets through one chain's client could impersonate senders on every chain, and the per-chain rate limits would not contain it. The message names its source chain only so that a mismatch can be rejected.
 
@@ -80,11 +84,13 @@ Every deployment on a chain also trusts that chain's IBC contracts. The router a
 
 **Decision: name chains with ERC-7930 eip155 addresses.** ERC-7786 senders and recipients are ERC-7930 addresses, and OpenZeppelin's crosschain contracts compare them byte for byte. Only eip155 chains are supported. Cosmos SDK chains can be added once ERC-7930 has a chain type for them, together with a way to execute their messages.
 
-**Decision: messages carry their source and destination chains.** The receiving adapter rejects a message whose source chain is not its route's chain, or whose destination is another chain. These checks catch a route that points to the wrong client, on either side. A route of the receiving adapter that points to a client of another chain would otherwise attribute that chain's messages to the route's chain, and a route of the sending adapter that points to the wrong client would deliver messages to the wrong chain.
+**Decision: messages carry their source and destination chains.** The receiving adapter rejects a message whose source chain is not its route's chain, or whose destination is another chain. These checks catch a route that points to the wrong client, on either side. A route of the receiving adapter that points to a client of another chain would otherwise attribute that chain's messages to the route's chain, and a route of the sending adapter that points to the wrong client would deliver messages to the wrong chain. `sendMessage` also rejects a recipient that is not a 20-byte address on a chain with a route.
 
 ### Delivery and Failures
 
-**Decision: retry failed messages.** When a message arrives, the adapter calls the recipient's `receiveMessage`. If the call fails, the adapter stores a hash of the message and emits an event with everything needed to execute it again. Anyone can retry a stored message, and a successful retry deletes it. The acknowledgement tells the source adapter whether the first execution succeeded. `ERC7786Recipient` relies on this behaviour: it treats a revert as a message that can be delivered again later.
+**Decision: retry failed messages.** When a message arrives, the adapter calls the recipient's `receiveMessage`. If the call fails, or does not return the `receiveMessage` selector as ERC-7786 requires, the adapter stores a hash of the message and emits an event with everything needed to execute it again. The acknowledgement tells the source adapter whether the message was executed, stored for retry, or already accepted.
+
+Anyone can retry a stored message. A retry deletes the message before it calls the recipient, and reverts entirely if the recipient fails, so that the message stays stored. Deliveries and retries share a reentrancy guard, so a recipient cannot retry its own message during the call, for example from an ERC-1155 receive hook. Sending is not guarded, so a retried recipient can send messages. `ERC7786Recipient` relies on this behaviour: it treats a revert as a message that can be delivered again later.
 
 Stored messages do not depend on the client that delivered them. A message was proven when it arrived, and a retry is a local call, so it still works after the route switches to another client, after the client is migrated or removed from the route, and while the client is frozen or expired. A client switch never strands a stored message.
 
@@ -94,21 +100,25 @@ We considered acknowledging a recipient failure with an error instead, so that t
 
 If the recipient call fails without revert data and with less than 1/8 of its gas left, the adapter reverts without data, like ICS27-GMP. The router then reverts the relay instead of writing an acknowledgement, and the relayer can try again with more gas.
 
-A failure before the recipient is called reverts with an error, and the router writes an error acknowledgement. This covers an unknown client, an unexpected sender, a message from or for another chain, a message that was already accepted, and a paused adapter.
+A failure before the recipient is called reverts with an error, and the router writes an error acknowledgement. This covers an unknown client, an unexpected sender, a message from or for another chain, and a paused adapter. A message that was already accepted is not executed again, and its acknowledgement says it is a duplicate instead of carrying an error, so that the source adapter does not resend it.
 
 A recipient cannot send a message while it receives one, because the router guards `sendPacket` and `recvPacket` with the same reentrancy lock. Such a message fails and is stored, and it can be retried outside of the receive.
 
 **Decision: resend messages that were not delivered.** When a packet times out, or is acknowledged with an error, the source adapter stores a hash of the message. Anyone can resend it, with the same nonce and the default timeout, through the route's current client. IBC proves that the first packet did not execute. A timeout proves that it was never received, and an error acknowledgement proves that its execution was reverted.
 
+The source adapter handles the acknowledgements and timeouts of packets sent through any client its route has used, so that switching clients does not strand messages in flight. A packet sent through a client that is frozen or expired is acknowledged or timed out once that client is recovered. Handling an acknowledgement never reverts on its content: an acknowledgement that cannot be decoded, for example from a route that points to a contract other than an adapter, is treated as an error, and the message can be resent once the route is fixed. A revert would leave the packet pending for good.
+
 Refunds are out of scope. IBC can prove that a message will never execute, which makes refunds possible. But only the sending application can give tokens back, and ERC-7786 has no interface for it. A separate ADR will propose refunds as an option the sender chooses per message.
 
 The source adapter emits events for acknowledgements and timeouts, and does not call the sender back. Delivery callbacks are not part of ERC-7786, and none of the reference implementations need them.
 
-### Replay Protection
+### Identifiers and Replay Protection
 
-**Decision: the adapter records every message it accepts.** A message is identified by its source chain, the remote adapter and its nonce. The receiving adapter records the identifier when it accepts a message, whether the recipient call succeeds or the message is stored for retry, and rejects a message it has already accepted.
+**Decision: the adapter records every message it accepts.** A message is identified by the hash of its source chain, the remote adapter, and the whole message: nonce, sender, recipient, minimum gas and payload. The receiving adapter records the hash when it accepts a message, whether the recipient call succeeds or the message is stored for retry, and does not execute a message it has already accepted. The hash is also the `receiveId` that the recipient receives.
 
-The router already rejects a second receive of the same packet. But resending creates a new packet for the same message, so packet receipts do not prevent a message from being delivered twice. For example, a forged timeout proof on the source chain would let anyone resend a message that was already executed. The record makes delivery exactly once at the message level, at the cost of one storage write per message.
+The router already rejects a second receive of the same packet. But resending creates a new packet for the same message, so packet receipts do not prevent a message from being delivered twice. For example, a forged timeout proof on the source chain would let anyone resend a message that was already executed. The record makes delivery at most once at the message level, at the cost of one storage write per message. It covers the whole message rather than its nonce, so that a forged message cannot take the nonce of a legitimate one and block it.
+
+**Decision: the `sendId` stays the same across resends.** `sendMessage` returns a `sendId` derived from the nonce, not from the packet. The events of the sending application, such as `CrosschainFungibleTransferSent` of OpenZeppelin's bridges, keep matching the message after it is resent.
 
 ### Attributes and Value
 
