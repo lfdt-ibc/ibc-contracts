@@ -32,6 +32,7 @@ Three terms are used throughout:
 | **Addressing**  |        ERC-7930 eip155        |                                     Chains are named by their ERC-7930 eip155 chain ID.                                     |      ✅       |                               What OpenZeppelin's crosschain contracts parse and compare.                                |
 | **Addressing**  |         Chain Checks          |     A message carries its source and destination chains, and the receiving adapter checks both.     |      ✅       |                             Catches a route that points to the wrong client, on either side.                              |
 |  **Delivery**   |            Retries            |                    A message whose recipient fails is stored, and anyone can execute it again.                     |      ✅       |                 Eventual delivery, as ERC-7786 requires. `ERC7786Recipient` treats a revert as retryable.                  |
+|  **Delivery**   |      Discard by Admin         |          The admin can discard stored messages, one at a time or every message a client delivered.          |      ✅       |       Removes forged messages after a client compromise. Retries otherwise survive client switches and migrations.       |
 |  **Delivery**   |            Resend             |           A message that timed out or got an error acknowledgement is stored, and anyone can send it again.           |      ✅       |                         IBC proves the first packet did not execute, so the message is not lost.                         |
 |  **Delivery**   |            Refunds            |                       Undelivered messages are given back to the sender's application.                        |      ❌       |                  Needs application support and is not part of ERC-7786. Deferred to a separate ADR.                   |
 |  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference implementations do not need it. Events only.                     |
@@ -83,7 +84,9 @@ Every deployment on a chain also trusts that chain's IBC contracts. The router a
 
 **Decision: retry failed messages.** When a message arrives, the adapter calls the recipient's `receiveMessage`. If the call fails, the adapter stores a hash of the message and emits an event with everything needed to execute it again. Anyone can retry a stored message, and a successful retry deletes it. The acknowledgement tells the source adapter whether the first execution succeeded. `ERC7786Recipient` relies on this behaviour: it treats a revert as a message that can be delivered again later.
 
-A stored message can be retried only while its route still uses the client that delivered it. Removing a route, or changing its client, also stops the retries of the messages it delivered. This is what an operator needs when a client is compromised: the forged messages that failed, for example because they exceeded a rate limit, cannot be retried later. The admin should retry the failed messages of a route before switching it to another client for any other reason.
+Stored messages do not depend on the client that delivered them. A message was proven when it arrived, and a retry is a local call, so it still works after the route switches to another client, after the client is migrated or removed from the route, and while the client is frozen or expired. A client switch never strands a stored message.
+
+**Decision: the admin can discard stored messages.** The admin can discard a single stored message, or every message stored from a given client. This is the tool for a compromised client. Forged messages that failed, for example because they exceeded a rate limit or their token was paused, would otherwise stay retryable after the client is recovered with `migrateClient`, which keeps the client ID. The operator pauses the adapter or the affected tokens, discards the messages stored from the client, recovers the client, and unpauses. Discarding also drops the legitimate messages stored from that client, whose tokens were burned or locked on the source chain, so it is a power of the adapter admin, listed in the trust assumptions.
 
 If the recipient call fails without revert data and with less than 1/8 of its gas left, the adapter reverts without data, like ICS27-GMP. The router then reverts the relay instead of writing an acknowledgement, and the relayer can try again with more gas.
 
@@ -127,7 +130,7 @@ The adapter follows the repository's conventions: UUPS, ERC-7201 storage, and `A
 - Received messages revert, and the router writes an error acknowledgement. The source adapter stores them, and they can be resent after unpausing.
 - Acknowledgements and timeouts revert and stay pending, and can be relayed again after unpausing.
 - Retries and resends revert.
-- Route configuration stays available.
+- Route configuration and discards stay available.
 
 Pausing ICS27-GMP also halts the adapter, but it halts every IFT too. Pausing a token only halts that token.
 
@@ -157,7 +160,7 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 
 |        **Actor**         |                                     **Can**                                      |                                **Cannot**                                 |
 |:------------------------:|:--------------------------------------------------------------------------------:|:-------------------------------------------------------------------------:|
-|      Adapter admin       |       Upgrade the adapter, and set routes: deliver any message from any remote sender      |              Bypass the pause or the rate limits of a token               |
+|      Adapter admin       |       Upgrade the adapter, set routes: deliver any message from any remote sender, and discard stored messages      |              Bypass the pause or the rate limits of a token               |
 |      Adapter pauser      |                Halt every ERC-7786 message over IBC on this chain                 |                          Move funds, or unpause                           |
 |       Token admin        |                    Upgrade the token, set its links and its rate limits                    |                                     -                                     |
 |       Token pauser       |                        Halt that token's crosschain transfers                        |                          Move funds, or unpause                           |
@@ -175,13 +178,13 @@ The quantity of a transfer is its amount for ERC-20 and the number of tokens for
 - Relayers must supply enough gas for the recipient. A relay that runs out of gas in the recipient reverts instead of storing the message, so the relayer has to try again with more gas.
 - The first message from a remote adapter deploys its GMP account. The relayer pays for it.
 - A recipient cannot send a message while receiving one. Such a message is stored, and it can be retried right after.
-- Removing a route, or switching its client, stops the retries of the failed messages it delivered.
+- Stored messages stay retryable after a client switch or migration, until the admin discards them. Discarding the messages of a compromised client also drops its legitimate ones.
 
 ## Implementation Notes
 
 This ADR does not change any code. Implementation follows in separate pull requests:
 
-- **Adapter**: the abstract `IBCGatewayAdapterUpgradeable` and the concrete `IBCGatewayAdapterAccessManaged`, the attributes library, and their interfaces, errors and messages in `interfaces/`, `errors/` and `msgs/`. The abstract contract keeps route management internal (`_setRoute`, `_removeRoute`), and the concrete contract exposes it as `restricted` functions. Tests run on the two-chain harness of the existing integration tests. This may be split into sending, receiving with retries, and acknowledgements with resends.
+- **Adapter**: the abstract `IBCGatewayAdapterUpgradeable` and the concrete `IBCGatewayAdapterAccessManaged`, the attributes library, and their interfaces, errors and messages in `interfaces/`, `errors/` and `msgs/`. The abstract contract keeps route management internal (`_setRoute`, `_removeRoute`), and the concrete contract exposes it as `restricted` functions. Discarding every message of a client can use a counter per client, which stored messages record and a discard increments. Tests run on the two-chain harness of the existing integration tests. This may be split into sending, receiving with retries, and acknowledgements with resends.
 - **Token rate limits and pause**: the shared rate limit and pause logic, and the ERC-20 token and bridge.
 - **ERC-721 and ERC-1155**: the remaining tokens and bridges.
 - **Deployment and docs**: map `pause` and `unpause` to `PAUSER_ROLE` and `UNPAUSER_ROLE`, and the rate limit setters to `RATE_LIMITER_ROLE`, with `IBCRolesLib`. Document the adapter in [`ibc-solidity/contracts/README.md`](../../../ibc-solidity/contracts/README.md) and link this ADR from it. Run `just solidity::generate-abi` if the end-to-end tests need the new contracts.
