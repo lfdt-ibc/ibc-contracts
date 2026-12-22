@@ -9,7 +9,7 @@
 
 OpenZeppelin Contracts builds on ERC-7786: `ERC7786Recipient`, `CrosschainLinked`, the crosschain tokens (`ERC20Crosschain`, `ERC721Crosschain`, `ERC1155Crosschain`), the bridges (`BridgeERC20`, `BridgeERC721`, `BridgeERC1155`) and `CrosschainRemoteExecutor`. OpenZeppelin Community Contracts provides gateway adapters for Axelar and Wormhole. An application written against ERC-7786 changes its transport by linking to a different gateway, without changing its code.
 
-This ADR proposes an ERC-7786 gateway adapter for IBC-Solidity, so that these applications can send messages over IBC v2, and reference token contracts with pausing and rate limits on top of it. It tracks [lfdt-ibc/ibc#1715](https://github.com/lfdt-ibc/ibc/issues/1715).
+This ADR proposes an ERC-7786 gateway adapter for IBC-Solidity, so that these applications can send messages over IBC v2, and reference implementations of tokens and bridges on top of it, with pausing and rate limits. It tracks [lfdt-ibc/ibc#1715](https://github.com/lfdt-ibc/ibc/issues/1715).
 
 Both ends of a route run IBC-Solidity on an EVM chain. Cosmos SDK chains without an EVM and Solana are out of scope: ERC-7930 has no chain type for Cosmos chains yet, and their ICS27-GMP implementations do not execute EVM calls.
 
@@ -33,7 +33,7 @@ Three terms are used throughout:
 |  **Delivery**   |            Retries            |                    A message whose recipient fails is stored, and anyone can execute it again.                     |      ✅       |                 Eventual delivery, as ERC-7786 requires. `ERC7786Recipient` treats a revert as retryable.                  |
 |  **Delivery**   |            Resend             |           A message that timed out or got an error acknowledgement is stored, and anyone can send it again.           |      ✅       |                         IBC proves the first packet did not execute, so the message is not lost.                         |
 |  **Delivery**   |            Refunds            |                       Undelivered messages are given back to the sender's application.                        |      ❌       |                  Needs application support and is not part of ERC-7786. Deferred to a separate ADR.                   |
-|  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference contracts do not need it. Events only.                     |
+|  **Delivery**   |      Delivery Callbacks       |                  The adapter calls the sender back on acknowledgement and timeout.                  |      ❌       |                     Not part of ERC-7786, and the reference implementations do not need it. Events only.                     |
 |   **Replay**    |      Message Replay Check     |               The adapter records every message it accepts and rejects the same message a second time.               |      ✅       |   Resending creates a new packet for the same message. Packet receipts alone do not stop it from being delivered twice.   |
 | **Attributes**  |        IBC Timeout            |                     `ibcTimeout(uint64)` sets the packet timeout. Defaults to 1 hour.                     |      ✅       |                                The only parameter of an IBC packet that a sender may want to set.                                 |
 | **Attributes**  |  `deliverBefore` (ERC-7985)   |                             A deadline after which the message must never be delivered.                             |      ❌       |                               Incompatible with resending. To be revisited together with refunds.                               |
@@ -41,7 +41,7 @@ Three terms are used throughout:
 | **Governance**  |         Upgradeable           |                                       The adapter is a UUPS proxy with ERC-7201 storage.                                       |      ✅       |   Its address is its identity for remote adapters and applications. Adds no trust: the route admin is already trusted.    |
 | **Governance**  |        Access Managed         |                                  Admin functions are `restricted` by an AccessManager.                                  |      ✅       |                        Repository convention. Ownable variants can follow if adopters ask.                         |
 |    **Pause**    |        Adapter Pause          |                              The adapter can be paused, as in the pausability ADR.                              |      ✅       |       Halts ERC-7786 over IBC without halting every IFT, which a GMP pause would do.        |
-|   **Tokens**    |      Reference Tokens         |             Ready-to-deploy ERC-20, ERC-721 and ERC-1155 tokens and bridges, pausable and rate limited.             |      ✅       |                   Adopters get a token on IBC without writing code. They work with any ERC-7786 gateway.                    |
+|   **Tokens**    |   Reference Implementations   |       Reference implementations of ERC-20, ERC-721 and ERC-1155 tokens and bridges, pausable and rate limited.       |      ✅       |   Adopters do not combine access control, pausing and rate limits themselves. They work with any ERC-7786 gateway.   |
 | **Rate Limits** |         IFT Policy            |      Refilling bucket, static capacity, inbound and outbound, no rewinding, mandatory, as in the IFT rate limit ADR.      |      ✅       |                             Same policy for both kinds of IBC token.                              |
 | **Rate Limits** |      Per Token and Chain      |                   Each token has a limit, and each chain it is linked to has another. A transfer must fit both.                   |      ✅       |   Bounds the total like IFT, and lets operators give less trusted chains a lower limit.   |
 | **Rate Limits** |   Inbound Over the Limit      |                   An inbound transfer over the limit is stored in the adapter until it is retried.                   |      ✅       |                     Follows from retries. Nothing is refunded, so refunds need no rate limit rule.                      |
@@ -90,7 +90,7 @@ A recipient cannot send a message while it receives one, because the router guar
 
 Refunds are out of scope. IBC can prove that a message will never execute, which makes refunds possible. But only the sending application can give tokens back, and ERC-7786 has no interface for it. A separate ADR will propose refunds as an option the sender chooses per message.
 
-The source adapter emits events for acknowledgements and timeouts, and does not call the sender back. Delivery callbacks are not part of ERC-7786, and none of the reference contracts need them.
+The source adapter emits events for acknowledgements and timeouts, and does not call the sender back. Delivery callbacks are not part of ERC-7786, and none of the reference implementations need them.
 
 ### Replay Protection
 
@@ -128,13 +128,13 @@ Pausing ICS27-GMP also halts the adapter, but it halts every IFT too. Pausing a 
 
 ### Tokens
 
-**Decision: provide reference tokens and bridges for ERC-20, ERC-721 and ERC-1155.** They build on the upgradeable variants of OpenZeppelin's crosschain tokens and bridges, so they work with any ERC-7786 gateway, the IBC adapter included. Like IFT, they are upgradeable, access managed, pausable and rate limited. The admin sets the gateway and counterpart linked for each chain.
+**Decision: provide reference implementations of tokens and bridges for ERC-20, ERC-721 and ERC-1155.** They build on the upgradeable variants of OpenZeppelin's crosschain tokens and bridges, so they work with any ERC-7786 gateway, the IBC adapter included. Like IFT, they are upgradeable, access managed, pausable and rate limited. The admin sets the gateway and counterpart linked for each chain.
 
 While a token is paused, outbound transfers revert, and inbound transfers fail in the token and are stored in the adapter. They can be retried after unpausing. IFT behaves differently: a paused IFT rejects inbound transfers with an error acknowledgement, and the source chain refunds them.
 
 ### Rate Limits
 
-**Decision: rate limit the reference tokens with the policy of the [IFT rate limit ADR](./ift-ratelimit.md).** The algorithm is a refilling bucket, from OpenZeppelin's `RateLimiter`. The capacity is a static amount, set with its refill window. Inbound and outbound transfers are limited with common settings, and each direction tracks its own usage. Transfers in one direction never restore allowance in the other. Limits are mandatory: until they are set, every transfer is rejected.
+**Decision: rate limit the reference implementations with the policy of the [IFT rate limit ADR](./ift-ratelimit.md).** The algorithm is a refilling bucket, from OpenZeppelin's `RateLimiter`. The capacity is a static amount, set with its refill window. Inbound and outbound transfers are limited with common settings, and each direction tracks its own usage. Transfers in one direction never restore allowance in the other. Limits are mandatory: until they are set, every transfer is rejected.
 
 **Decision: limit each token, and each chain it is linked to.** A transfer must fit both the token's limit and the limit of its chain. The token limit bounds the total that can cross in a window, as in IFT. The chain limits let operators give a less trusted chain a lower limit, so that a compromised client only uses that chain's allowance. If the chain limits add up to no more than the token limit, one chain never blocks transfers to or from another.
 
