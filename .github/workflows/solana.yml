@@ -72,7 +72,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-solana-
 
-      - uses: solana-developers/github-actions/setup-all@e6ed2eb93c55eca911dbc711fb08683b42926a28 # v0.2.15
+      - uses: solana-developers/github-actions/setup-all@9621c653fdb3e5265984d1d77e8eb15b57995898 # v0.2.19
         with:
           anchor_version: ${{ env.ANCHOR_VERSION }}
           solana_version: ${{ env.SOLANA_VERSION }}
